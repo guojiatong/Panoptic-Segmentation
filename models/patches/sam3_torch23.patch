@@ -1,0 +1,10 @@
+--- a/sam3/model/model_misc.py
++++ b/sam3/model/model_misc.py
+@@ -166,7 +166,6 @@
+ 
+     if is_causal:
+         raise NotImplementedError("is_causal is not supported in this implem")
+-        # pyrefly: ignore [unreachable]
+         attn_mask = None
+ 
+     if not is_batched:

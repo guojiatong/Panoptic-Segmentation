@@ -1,0 +1,518 @@
+{
+  "cafuser/swin_t": {
+    "config": "config/cafuser/swin_t.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_swin_four_100k.py",
+    "flags": [],
+    "files": {
+      "plateau_training.py": "experiment/cafuser_swin_t/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_swin_four_100k.py": "experiment/cafuser_swin_t/train_swin_four_100k.py",
+      "test_replica_preflight.py": "tests/cafuser_swin_t/test_replica_preflight.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py"
+    }
+  },
+  "cafuser/dinov3": {
+    "config": "config/cafuser/dinov3.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_dinov3_four_100k.py",
+    "flags": [],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dinov3_four_100k.py": "experiment/cafuser_dinov3/train_dinov3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/cafuser_dinov3/train_swin_four_100k.py",
+      "test_dinov3_four_100k.py": "tests/cafuser_dinov3/test_dinov3_four_100k.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py"
+    },
+    "patch": "models/patches/cafuser_dinov3.patch"
+  },
+  "cafuser/sam3": {
+    "config": "config/cafuser/sam3.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_sam3_four_100k.py",
+    "flags": [],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_sam3_four_100k.py": "experiment/cafuser_sam3/train_sam3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/cafuser_dinov3/train_swin_four_100k.py",
+      "test_sam3_four_100k.py": "tests/cafuser_sam3/test_sam3_four_100k.py"
+    },
+    "patch": "models/patches/cafuser_dinov3.patch"
+  },
+  "cafuser/sam3_frozen": {
+    "config": "config/cafuser/sam3_frozen.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_sam3_four_100k.py",
+    "flags": [
+      "--freeze-backbone"
+    ],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3_frozen/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_sam3_four_100k.py": "experiment/cafuser_sam3_frozen/train_sam3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/cafuser_sam3_frozen/train_swin_four_100k.py",
+      "test_sam3_four_100k.py": "tests/cafuser_sam3_frozen/test_sam3_four_100k.py"
+    },
+    "patch": "models/patches/cafuser_dinov3.patch"
+  },
+  "depth/swin_t": {
+    "config": "config/depth/swin_t.yaml",
+    "framework": "depth",
+    "gpus": 2,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [],
+    "files": {
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_swin_t/train_dgfusion_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_swin_t/train_swin_four_100k.py"
+    },
+    "patch": "models/patches/depth_swin_t.patch",
+    "apply_spatial_fix": true
+  },
+  "depth/radar_event": {
+    "config": "config/depth/radar_event.yaml",
+    "framework": "depth",
+    "gpus": 2,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [],
+    "files": {
+      "plateau_training.py": "experiment/depth_radar_event/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_swin_t/train_dgfusion_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_radar_event/train_swin_four_100k.py",
+      "test_dgfusion_sensor_aux.py": "tests/depth_radar_event/test_dgfusion_sensor_aux.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py",
+      "DGFusion/dgfusion/modeling/sensor_activity.py": "models/depth_radar_event/sensor_activity.py"
+    },
+    "patch": "models/patches/depth_radar_event.patch",
+    "apply_spatial_fix": true
+  },
+  "depth/boundary": {
+    "config": "config/depth/boundary.yaml",
+    "framework": "depth",
+    "gpus": 2,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [],
+    "files": {
+      "boundary_supervision.py": "models/depth_boundary/boundary_supervision.py",
+      "plateau_training.py": "experiment/depth_boundary/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_swin_t/train_dgfusion_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_boundary/train_swin_four_100k.py",
+      "test_dgfusion_boundary_supervision.py": "tests/depth_boundary/test_dgfusion_boundary_supervision.py",
+      "DGFusion/dgfusion/modeling/boundary_supervision.py": "models/depth_boundary/boundary_supervision.py",
+      "DGFusion/dgfusion/modeling/sensor_activity.py": "models/depth_radar_event/sensor_activity.py"
+    },
+    "patch": "models/patches/depth_boundary.patch",
+    "apply_spatial_fix": true
+  },
+  "depth/focal_frequency": {
+    "config": "config/depth/focal_frequency.yaml",
+    "framework": "depth",
+    "gpus": 4,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [],
+    "files": {
+      "plateau_training.py": "experiment/depth_radar_event/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_focal_frequency/train_dgfusion_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_radar_event/train_swin_four_100k.py",
+      "test_dgfusion_focal_frequency.py": "tests/depth_focal_frequency/test_dgfusion_focal_frequency.py",
+      "DGFusion/dgfusion/modeling/sensor_activity.py": "models/depth_focal_frequency/sensor_activity.py"
+    },
+    "patch": "models/patches/depth_focal_frequency.patch",
+    "environment": {
+      "DGFUSION_NUM_GPUS": "4"
+    }
+  },
+  "depth/distillation": {
+    "config": "config/depth/distillation.yaml",
+    "framework": "depth",
+    "gpus": 2,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [],
+    "files": {
+      "cache_dgfusion_teacher.py": "experiment/depth_distillation/cache_dgfusion_teacher.py",
+      "panoptic_distillation.py": "models/depth_distillation/panoptic_distillation.py",
+      "plateau_training.py": "experiment/depth_radar_event/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_swin_t/train_dgfusion_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_distillation/train_swin_four_100k.py",
+      "test_panoptic_distillation.py": "tests/depth_distillation/test_panoptic_distillation.py",
+      "DGFusion/dgfusion/modeling/sensor_activity.py": "models/depth_radar_event/sensor_activity.py"
+    },
+    "patch": "models/patches/depth_distillation.patch"
+  },
+  "depth/dinov3": {
+    "config": "config/depth/dinov3.yaml",
+    "framework": "depth",
+    "gpus": 4,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [
+      "--backbone",
+      "dinov3",
+      "--num-gpus",
+      "4"
+    ],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_dinov3/train_dgfusion_100k.py",
+      "train_dinov3_four_100k.py": "experiment/cafuser_dinov3/train_dinov3_four_100k.py",
+      "train_sam3_four_100k.py": "experiment/depth_dinov3/train_sam3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_dinov3/train_swin_four_100k.py",
+      "test_dgfusion_backbone_100k.py": "tests/depth_dinov3/test_dgfusion_backbone_100k.py",
+      "test_dinov3_four_100k.py": "tests/cafuser_dinov3/test_dinov3_four_100k.py"
+    },
+    "patch": "models/patches/depth_dinov3.patch",
+    "apply_spatial_fix": true
+  },
+  "depth/sam3": {
+    "config": "config/depth/sam3.yaml",
+    "framework": "depth",
+    "gpus": 4,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [
+      "--backbone",
+      "sam3_corrected",
+      "--num-gpus",
+      "4"
+    ],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_sam3/train_dgfusion_100k.py",
+      "train_dinov3_four_100k.py": "experiment/cafuser_dinov3/train_dinov3_four_100k.py",
+      "train_sam3_four_100k.py": "experiment/depth_dinov3/train_sam3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_sam3/train_swin_four_100k.py",
+      "test_dgfusion_backbone_100k.py": "tests/depth_sam3/test_dgfusion_backbone_100k.py",
+      "test_dinov3_four_100k.py": "tests/cafuser_dinov3/test_dinov3_four_100k.py"
+    },
+    "patch": "models/patches/depth_sam3.patch"
+  },
+  "continuations/depth_sam3_scc": {
+    "config": "config/continuations/depth_sam3_scc.yaml",
+    "framework": "depth",
+    "gpus": 2,
+    "entry": "train_dgfusion_100k.py",
+    "flags": [
+      "--backbone",
+      "sam3_corrected",
+      "--num-gpus",
+      "2"
+    ],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_sam3/train_dgfusion_100k.py",
+      "train_dinov3_four_100k.py": "experiment/cafuser_dinov3/train_dinov3_four_100k.py",
+      "train_sam3_four_100k.py": "experiment/depth_dinov3/train_sam3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_sam3/train_swin_four_100k.py",
+      "test_dgfusion_backbone_100k.py": "tests/depth_sam3/test_dgfusion_backbone_100k.py",
+      "test_dinov3_four_100k.py": "tests/cafuser_dinov3/test_dinov3_four_100k.py"
+    },
+    "patch": "models/patches/depth_sam3.patch",
+    "resume_only": true
+  },
+  "continuations/depth_sam3_verified_lr": {
+    "config": "config/continuations/depth_sam3_verified_lr.yaml",
+    "framework": "depth",
+    "gpus": 2,
+    "entry": "train_verified_sam3_resume.py",
+    "flags": [
+      "--backbone",
+      "sam3_corrected",
+      "--num-gpus",
+      "2"
+    ],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_dgfusion_100k.py": "experiment/depth_sam3/train_dgfusion_100k.py",
+      "train_dinov3_four_100k.py": "experiment/cafuser_dinov3/train_dinov3_four_100k.py",
+      "train_sam3_four_100k.py": "experiment/depth_dinov3/train_sam3_four_100k.py",
+      "train_swin_four_100k.py": "experiment/depth_sam3/train_swin_four_100k.py",
+      "train_verified_sam3_resume.py": "experiment/continuations_depth_sam3_verified_lr/train_verified_sam3_resume.py",
+      "test_dgfusion_backbone_100k.py": "tests/depth_sam3/test_dgfusion_backbone_100k.py",
+      "test_dinov3_four_100k.py": "tests/cafuser_dinov3/test_dinov3_four_100k.py"
+    },
+    "patch": "models/patches/depth_sam3.patch",
+    "resume_only": true
+  },
+  "continuations/cafuser_sam3_three_gpu": {
+    "config": "config/continuations/cafuser_sam3_three_gpu.yaml",
+    "framework": "cafuser",
+    "gpus": 3,
+    "entry": "train_sam3_three_gpu.py",
+    "flags": [],
+    "files": {
+      "backbones.py": "models/cafuser_dinov3/backbones.py",
+      "plateau_training.py": "experiment/cafuser_dinov3/plateau_training.py",
+      "sam3_backbone.py": "models/cafuser_sam3/sam3_backbone.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_sam3_four_100k.py": "experiment/cafuser_sam3/train_sam3_four_100k.py",
+      "train_sam3_single_l40s.py": "experiment/continuations_cafuser_sam3_three_gpu/train_sam3_single_l40s.py",
+      "train_sam3_three_gpu.py": "experiment/continuations_cafuser_sam3_three_gpu/train_sam3_three_gpu.py",
+      "train_swin_four_100k.py": "experiment/continuations_cafuser_sam3_three_gpu/train_swin_four_100k.py"
+    },
+    "patch": "models/patches/continuations_cafuser_sam3_three_gpu.patch",
+    "resume_only": true
+  },
+  "fusion/ppm_res4": {
+    "config": "config/fusion/ppm_res4.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_swin_four_100k.py",
+    "flags": [
+      "--ppm",
+      "--ppm-level",
+      "res4"
+    ],
+    "files": {
+      "plateau_training.py": "experiment/cafuser_swin_t/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_swin_four_100k.py": "experiment/fusion_ppm_res4/train_swin_four_100k.py",
+      "test_ppm.py": "tests/fusion_ppm_res4/test_ppm.py",
+      "test_replica_preflight.py": "tests/cafuser_swin_t/test_replica_preflight.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py",
+      "CAFuser/cafuser/modeling/film.py": "models/fusion_ppm_res4/film.py",
+      "CAFuser/cafuser/modeling/film_spatial.py": "models/fusion_ppm_res4/film_spatial.py",
+      "CAFuser/cafuser/modeling/ppm.py": "models/fusion_ppm_res4/ppm.py"
+    },
+    "patch": "models/patches/fusion_ppm_res4.patch"
+  },
+  "fusion/ppm_res5": {
+    "config": "config/fusion/ppm_res5.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_swin_four_100k.py",
+    "flags": [
+      "--ppm",
+      "--ppm-level",
+      "res5"
+    ],
+    "files": {
+      "plateau_training.py": "experiment/cafuser_swin_t/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_swin_four_100k.py": "experiment/fusion_ppm_res4/train_swin_four_100k.py",
+      "test_ppm.py": "tests/fusion_ppm_res4/test_ppm.py",
+      "test_replica_preflight.py": "tests/cafuser_swin_t/test_replica_preflight.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py",
+      "CAFuser/cafuser/modeling/film.py": "models/fusion_ppm_res4/film.py",
+      "CAFuser/cafuser/modeling/film_spatial.py": "models/fusion_ppm_res4/film_spatial.py",
+      "CAFuser/cafuser/modeling/ppm.py": "models/fusion_ppm_res4/ppm.py"
+    },
+    "patch": "models/patches/fusion_ppm_res4.patch"
+  },
+  "fusion/nonspatial_film": {
+    "config": "config/fusion/nonspatial_film.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_swin_four_100k.py",
+    "flags": [
+      "--film"
+    ],
+    "files": {
+      "plateau_training.py": "experiment/cafuser_swin_t/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_swin_four_100k.py": "experiment/fusion_nonspatial_film/train_swin_four_100k.py",
+      "test_replica_preflight.py": "tests/cafuser_swin_t/test_replica_preflight.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py",
+      "CAFuser/cafuser/modeling/film.py": "models/fusion_ppm_res4/film.py",
+      "CAFuser/cafuser/modeling/film_spatial.py": "models/fusion_nonspatial_film/film_spatial.py"
+    },
+    "patch": "models/patches/fusion_nonspatial_film.patch"
+  },
+  "fusion/spatial_film": {
+    "config": "config/fusion/spatial_film.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_swin_four_100k.py",
+    "flags": [
+      "--film"
+    ],
+    "files": {
+      "plateau_training.py": "experiment/cafuser_swin_t/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "train_swin_four_100k.py": "experiment/fusion_nonspatial_film/train_swin_four_100k.py",
+      "test_replica_preflight.py": "tests/cafuser_swin_t/test_replica_preflight.py",
+      "test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py",
+      "CAFuser/cafuser/modeling/film.py": "models/fusion_ppm_res4/film.py",
+      "CAFuser/cafuser/modeling/film_spatial.py": "models/fusion_ppm_res4/film_spatial.py"
+    },
+    "patch": "models/patches/fusion_nonspatial_film.patch"
+  },
+  "legacy/rgb": {
+    "config": "config/legacy/rgb.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_ablation.py",
+    "flags": [
+      "--backbone",
+      "swin_t",
+      "--sensors",
+      "rgb",
+      "--mode",
+      "train"
+    ],
+    "files": {
+      "train_ablation.py": "experiment/legacy_rgb/train_ablation.py"
+    }
+  },
+  "legacy/rgb_lidar": {
+    "config": "config/legacy/rgb_lidar.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_ablation.py",
+    "flags": [
+      "--backbone",
+      "swin_t",
+      "--sensors",
+      "rgb_lidar",
+      "--mode",
+      "train"
+    ],
+    "files": {
+      "train_ablation.py": "experiment/legacy_rgb/train_ablation.py"
+    }
+  },
+  "legacy/dinov3": {
+    "config": "config/legacy/dinov3.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "train_ablation.py",
+    "flags": [
+      "--backbone",
+      "dinov3",
+      "--sensors",
+      "four",
+      "--mode",
+      "train"
+    ],
+    "files": {
+      "backbones.py": "models/legacy_dinov3/backbones.py",
+      "train_ablation.py": "experiment/legacy_dinov3/train_ablation.py"
+    }
+  },
+  "legacy/rgb_plateau": {
+    "config": "config/legacy/rgb_plateau.yaml",
+    "framework": "cafuser",
+    "gpus": 3,
+    "entry": "train_ablation.py",
+    "flags": [
+      "--backbone",
+      "swin_t",
+      "--sensors",
+      "rgb",
+      "--mode",
+      "train",
+      "--plateau-replica"
+    ],
+    "files": {
+      "plateau_training.py": "experiment/legacy_rgb_plateau/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py"
+    }
+  },
+  "legacy/rgb_lidar_plateau": {
+    "config": "config/legacy/rgb_lidar_plateau.yaml",
+    "framework": "cafuser",
+    "gpus": 3,
+    "entry": "train_ablation.py",
+    "flags": [
+      "--backbone",
+      "swin_t",
+      "--sensors",
+      "rgb_lidar",
+      "--mode",
+      "train",
+      "--plateau-replica"
+    ],
+    "files": {
+      "plateau_training.py": "experiment/legacy_rgb_plateau/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py"
+    }
+  },
+  "legacy/dinov3_plateau": {
+    "config": "config/legacy/dinov3_plateau.yaml",
+    "framework": "cafuser",
+    "gpus": 3,
+    "entry": "train_ablation.py",
+    "flags": [
+      "--backbone",
+      "dinov3",
+      "--sensors",
+      "four",
+      "--mode",
+      "train",
+      "--plateau-replica"
+    ],
+    "files": {
+      "backbones.py": "models/legacy_dinov3/backbones.py",
+      "plateau_training.py": "experiment/legacy_rgb_plateau/plateau_training.py",
+      "train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py"
+    }
+  },
+  "pretraining/muses_transfer": {
+    "config": "config/pretraining/muses_transfer.yaml",
+    "framework": "cafuser",
+    "gpus": 2,
+    "entry": "finetune_muses.py",
+    "flags": [],
+    "joint": true,
+    "files": {
+      "check_prepared_data.py": "experiment/joint_pretraining/check_prepared_data.py",
+      "extensions/source_100k/continuation_schedule.py": "experiment/joint_pretraining/extensions/source_100k/continuation_schedule.py",
+      "extensions/source_100k/continue_pretrain.py": "experiment/joint_pretraining/extensions/source_100k/continue_pretrain.py",
+      "extensions/source_100k/test_continuation_schedule.py": "experiment/joint_pretraining/extensions/source_100k/test_continuation_schedule.py",
+      "finetune_muses.py": "experiment/joint_pretraining/finetune_muses.py",
+      "finetune_muses_source100k.py": "experiment/joint_pretraining/finetune_muses_source100k.py",
+      "joint_data.py": "experiment/joint_pretraining/joint_data.py",
+      "joint_model.py": "experiment/joint_pretraining/joint_model.py",
+      "muses_support.py": "experiment/joint_pretraining/muses_support.py",
+      "prepare_deliver.py": "experiment/joint_pretraining/prepare_deliver.py",
+      "prepare_imagenet.py": "experiment/joint_pretraining/prepare_imagenet.py",
+      "prepare_kitti.py": "experiment/joint_pretraining/prepare_kitti.py",
+      "pretrain_joint.py": "experiment/joint_pretraining/pretrain_joint.py",
+      "range_zip.py": "experiment/joint_pretraining/range_zip.py",
+      "transfer_runtime.py": "experiment/joint_pretraining/transfer_runtime.py",
+      "reference/scripts/plateau_training.py": "experiment/cafuser_swin_t/plateau_training.py",
+      "reference/scripts/test_replica_preflight.py": "tests/cafuser_swin_t/test_replica_preflight.py",
+      "reference/scripts/train_swin_four_100k.py": "experiment/joint_pretraining/reference/scripts/train_swin_four_100k.py",
+      "reference/scripts/test_swin_four_100k.py": "tests/cafuser_swin_t/test_swin_four_100k.py",
+      "reference/scripts/train_ablation.py": "experiment/cafuser_swin_t/train_ablation.py",
+      "reference/configs/cafuser_swin_four_100k.resolved.yaml": "config/base/cafuser_swin_four_100k.resolved.yaml",
+      "reference/configs/muses/Base-MUSES-UnifiedSegmentation.yaml": "config/base/muses/Base-MUSES-UnifiedSegmentation.yaml",
+      "reference/configs/muses/oneformer_R50_bs8_90k_muses.yaml": "config/base/muses/oneformer_R50_bs8_90k_muses.yaml",
+      "reference/configs/muses/swin/cafuser_swin_tiny_bs8_180k_muses_clre.yaml": "config/pretraining/muses_transfer.yaml",
+      "activate.sh": "experiment/joint_pretraining/activate.sh",
+      "extensions/source_100k/make_plan.py": "experiment/joint_pretraining/extensions/source_100k/make_plan.py",
+      "extensions/source_100k/activate.sh": "experiment/joint_pretraining/extensions/source_100k/activate.sh",
+      "extensions/source_100k/continue_100k.qsub": "experiment/joint_pretraining/extensions/source_100k/continue_100k.qsub",
+      "finetune_muses.qsub": "experiment/joint_pretraining/finetune_muses.qsub",
+      "finetune_muses_source100k.qsub": "experiment/joint_pretraining/finetune_muses_source100k.qsub",
+      "prepare_deliver.qsub": "experiment/joint_pretraining/prepare_deliver.qsub",
+      "prepare_kitti.qsub": "experiment/joint_pretraining/prepare_kitti.qsub",
+      "pretrain_joint.qsub": "experiment/joint_pretraining/pretrain_joint.qsub"
+    }
+  }
+}

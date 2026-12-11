@@ -1,0 +1,33 @@
+#!/bin/bash -l
+#$ -N ec500_sam3_l40s_1gpu_resume
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=1,h_rt=10:00:00,gpu_memory=48G,gpu_c=8.9,gpu_type=L40S
+#$ -q ece,ece-long,l40s
+
+set -eo pipefail
+
+work_dir=${1:?Specify the existing SCC run directory}
+code_dir=${2:?Specify the continuation code directory}
+team=${MUSES_TEAM_ROOT:?Set MUSES_TEAM_ROOT}
+weights="$team/checkpoints/sam3.pt"
+output="$work_dir/run"
+
+test -s "$weights"
+test -s "$output/model_last.pth"
+exec 9>"$work_dir/.training.lock"
+flock -n 9 || { printf 'This run already has an active job\n' >&2; exit 2; }
+
+source "$team/cafuser/activate_cafuser.sh"
+cd "$work_dir/CAFuser"
+export CAFUSER_NUM_GPUS=1
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH="$work_dir:$work_dir/python-packages:$PWD/OneFormer:$PWD/detectron2${PYTHONPATH:+:$PYTHONPATH}"
+export WANDB_MODE=disabled
+export WANDB_DISABLE_GIT=true
+export WANDB_PROGRAM_RELPATH=train_sam3_single_l40s.py
+
+runner=(python -X faulthandler -u "$code_dir/train_sam3_single_l40s.py"
+    --weights "$weights" --splits "$team/splits/muses")
+"${runner[@]}" --preflight --output "$work_dir/preflight-${JOB_ID:-$$}"
+"${runner[@]}" --resume --output "$output"

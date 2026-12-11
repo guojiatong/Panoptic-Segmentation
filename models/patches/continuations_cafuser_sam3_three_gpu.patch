@@ -1,0 +1,59 @@
+--- a/CAFuser/cafuser/data/dataset_mappers/muses_sdk/muses_loader.py
++++ b/CAFuser/cafuser/data/dataset_mappers/muses_sdk/muses_loader.py
+@@ -203,6 +203,8 @@
+                                                    dialtion_kernal=self.modalities[modality].DILATION.KERNAL)
+         elif modality == "CAMERA" or modality == "REF_IMAGE":
+             modality_image = cv2.imread(modality_file_name, cv2.IMREAD_UNCHANGED)
++            if self.img_format == "RGB":
++                modality_image = cv2.cvtColor(modality_image, cv2.COLOR_BGR2RGB)
+         else:
+             raise ValueError(f"Unknown modality {modality}.")
+         return modality_image.astype(dtype)
+@@ -214,7 +216,9 @@
+             modality_image = cv2.imread(modality_file_name, cv2.IMREAD_UNCHANGED)
+         else:
+             raise NotImplementedError(f"Image format {self.img_format} not implemented for muses.")
+-        if modality not in ["CAMERA", "REF_IMAGE"]:
++        if modality in ("CAMERA", "REF_IMAGE"):
++            modality_image = cv2.cvtColor(modality_image, cv2.COLOR_BGR2RGB)
++        else:
+             modality_image = modality_image.astype(np.float32)
+         if self.modalities[modality].PROJECTED.SCALE_FACTOR:
+             modality_image /= self.modalities[modality].PROJECTED.SCALE_FACTOR
+--- a/CAFuser/cafuser/modeling/criterion.py
++++ b/CAFuser/cafuser/modeling/criterion.py
+@@ -69,8 +69,11 @@
+         if self.condition_temperature is not None:
+             self.condition_logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / condition_temperature))
+     
++    def distributed_losses(self):
++        return not getattr(self, "local_losses", False) and is_dist_avail_and_initialized()
++
+     def generate_labels(self, batch_size, image_x):
+-        if is_dist_avail_and_initialized():
++        if self.distributed_losses():
+             return torch.arange(batch_size, dtype=torch.long, device=image_x.device) + batch_size * dist.get_rank()
+         else:
+             return torch.arange(batch_size, dtype=torch.long, device=image_x.device)
+@@ -79,7 +82,7 @@
+         return F.normalize(features.flatten(1), dim=-1)
+ 
+     def compute_logits(self, image_x, text_x):
+-        if is_dist_avail_and_initialized():
++        if self.distributed_losses():
+             logits_per_img = image_x @ dist_collect(text_x).t()
+             logits_per_text = text_x @ dist_collect(image_x).t()
+         else:
+@@ -262,9 +265,10 @@
+         num_masks = torch.as_tensor(
+             [num_masks], dtype=torch.float, device=next(iter(outputs.values())).device
+         )
+-        if is_dist_avail_and_initialized():
++        if self.distributed_losses():
+             torch.distributed.all_reduce(num_masks)
+-        num_masks = torch.clamp(num_masks / get_world_size(), min=1).item()
++        world = get_world_size() if self.distributed_losses() else 1
++        num_masks = torch.clamp(num_masks / world, min=1).item()
+ 
+         # Compute all the requested losses
+         losses = {}

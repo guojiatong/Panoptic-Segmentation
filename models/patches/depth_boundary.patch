@@ -1,0 +1,336 @@
+--- a/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
++++ b/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
+@@ -5,6 +5,11 @@
+ 
+ MODEL:
+   META_ARCHITECTURE: "DGFusion"
++  SENSOR_AUX:
++    ENABLED: True
++  BOUNDARY_AUX:
++    ENABLED: True
++    WEIGHT: 0.3
+   BACKBONE:
+     NAME: "D2SwinTransformer"
+   SWIN:
+@@ -69,4 +74,4 @@
+   MAX_ITER: 180000
+   BASE_LR: 0.00018
+ 
+-SEED: 0
+\ No newline at end of file
++SEED: 0
+--- a/DGFusion/dgfusion/config.py
++++ b/DGFusion/dgfusion/config.py
+@@ -9,6 +9,8 @@
+ 
+ 
+ def add_depth_prediction_config(cfg):
++    cfg.MODEL.SENSOR_AUX = CN({"ENABLED": False, "RADAR_WEIGHT": 1.0, "EVENT_WEIGHT": 1.0})
++    cfg.MODEL.BOUNDARY_AUX = CN({"ENABLED": False, "WEIGHT": 0.3})
+     cfg.MODEL.TEST.DEPTH_ON = False
+     cfg.MODEL.TEST.SAVE_PREDICTIONS.DEPTH = False
+ 
+@@ -44,4 +46,4 @@
+     cfg.MODEL.DEPTH_HEAD.FINAL_RELU = False
+ 
+     cfg.MODEL.FUSION.DT = CN()
+-    cfg.MODEL.FUSION.DT.FEATURE_TO_TOKEN_PROJ = True
+\ No newline at end of file
++    cfg.MODEL.FUSION.DT.FEATURE_TO_TOKEN_PROJ = True
+--- a/DGFusion/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
++++ b/DGFusion/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
+@@ -37,9 +37,11 @@
+                 target_shape=(1080,1920,3),
+                 missing_mod = [None],
+                 depth_in_log_scale=True,
+-                load_depth=False):
++                load_depth=False,
++                sensor_aux=False):
+ 
+         self.modalities = modalities_cfg
++        self.sensor_aux = sensor_aux
+         self.main_modality = self.modalities.MAIN_MODALITY.upper()
+         modality_order = self.modalities.ORDER
+         if modality_order != ["CAMERA", "LIDAR", "EVENT_CAMERA", "RADAR", "REF_IMAGE"]:
+@@ -72,7 +74,7 @@
+         file_name = file_name.replace(self.modalities.CAMERA.EXTENSION, extension)
+         return file_name
+ 
+-    def load_modality_from_raw(self, modality, modality_file_name, scene_meta_data, dtype=np.float32):
++    def load_modality_from_raw(self, modality, modality_file_name, scene_meta_data, dtype=np.float32, dilate=True):
+         if modality == "LIDAR":
+             lidar_image = load_lidar_projection(modality_file_name, self.calib_data, scene_meta_data,
+                                                    motion_compensation=self.modalities[modality].MOTION_COMPENSATION,
+@@ -98,13 +100,13 @@
+             modality_image = load_radar_projection(modality_file_name, self.calib_data, scene_meta_data,
+                                                    motion_compensation=self.modalities[modality].MOTION_COMPENSATION,
+                                                    muses_root=self.muses_data_root,
+-                                                   enlarge_radar_points=self.modalities[modality].DILATION.ENABLED,
++                                                   enlarge_radar_points=dilate and self.modalities[modality].DILATION.ENABLED,
+                                                    dialtion_kernal=self.modalities[modality].DILATION.KERNAL,
+                                                    intensity_threshold=self.modalities[modality].INTENSITY_THRESHOLD,
+                                                    max_distance=self.modalities[modality].MAX_DISTANCE)
+         elif modality == "EVENT_CAMERA":
+             modality_image = load_event_camera_projection(modality_file_name, self.calib_data,
+-                                                   enlarge_event_camera_points=self.modalities[modality].DILATION.ENABLED,
++                                                   enlarge_event_camera_points=dilate and self.modalities[modality].DILATION.ENABLED,
+                                                    dialtion_kernal=self.modalities[modality].DILATION.KERNAL)
+         elif modality == "CAMERA" or modality == "REF_IMAGE":
+             modality_image = cv2.imread(modality_file_name, cv2.IMREAD_UNCHANGED)
+@@ -209,13 +211,28 @@
+         
+ 
+     def __call__(self, dataset_dict):
+-        if not all(self.load_projected.values()):
++        if self.sensor_aux or not all(self.load_projected.values()):
+             scene_meta_data = self.meta_data[dataset_dict['image_id']]
+         modality_images = {}
+         gt_depth = None
++        if self.sensor_aux:
++            activity = np.zeros((*self.target_shape[:2], 4), dtype=np.uint8)
+         for modality in self.modalities.ORDER:
+             if self.modalities[modality].LOAD:
+                 drop_modality = self.should_drop_modality(modality)
++                raw = None
++                if self.sensor_aux:
++                    if modality == "CAMERA":
++                        missing = drop_modality if self.is_train else modality in self.missing_mod
++                        activity[..., 3] = not missing
++                    elif modality in ("RADAR", "EVENT_CAMERA"):
++                        # Keep true supervision even when this sensor input was dropped.
++                        path = self.get_modality_file_name(dataset_dict, modality, False)
++                        raw = self.load_modality_from_raw(modality, path, scene_meta_data, dilate=False)
++                        if modality == "RADAR":
++                            activity[..., 0] = raw[..., 0] > 0
++                        else:
++                            activity[..., 1:3] = raw[..., :2] > 0
+                 if drop_modality and self.is_train and modality != 'LIDAR':
+                     modality_image = np.zeros(self.target_shape, dtype=np.float32)
+                 elif not self.is_train and modality in self.missing_mod:
+@@ -232,6 +249,9 @@
+                                                    motion_compensation=True,
+                                                    muses_root=self.muses_data_root,
+                                                    enlarge_lidar_points=False)
++                    elif raw is not None:
++                        dilation = self.modalities[modality].DILATION
++                        modality_image = enlarge_points_in_image(raw, kernel_shape=dilation.KERNAL) if dilation.ENABLED else raw
+                     else:
+                         modality_image = self.load_modality_from_raw(modality, modality_file_name, scene_meta_data)                    
+                         if modality == "LIDAR":
+@@ -254,6 +274,8 @@
+         # Apply augmentations
+         if self.is_train:
+             modality_images = self.augmentations(modality_images)
++        if self.sensor_aux:
++            modality_images["gt_sensor_activity"] = activity
+ 
+         if self.load_depth:
+             if gt_depth is None:
+@@ -276,4 +298,4 @@
+             raise ValueError(f"Unexpected range value.")
+         background_idx = channel == 0
+         channel[~background_idx] = np.log(channel[~background_idx])
+-        return channel
+\ No newline at end of file
++        return channel
+--- a/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
++++ b/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
+@@ -24,6 +24,8 @@
+ from oneformer.utils.box_ops import masks_to_boxes
+ 
+ from .muses_sdk.muses_loader import MUSES_loader
++from ...modeling.boundary_supervision import pool_boundary_target
++from ...modeling.sensor_activity import pool_activity
+ 
+ __all__ = ["MUSESUnifiedDatasetMapper"]
+ 
+@@ -47,15 +49,18 @@
+                  condition_text_entries=[],
+                  depth_on=False,
+                  depth_in_log_scale=False,
++                 sensor_aux=False,
++                 boundary_aux=False,
+                  **kwargs):
+         super().__init__(**kwargs)
+         self.muses_loader = MUSES_loader(modalities_cfg, muses_data_root, kwargs['is_train'],
+                                          depth_in_log_scale=depth_in_log_scale,
+-                                         load_depth=depth_on)
++                                         load_depth=depth_on, sensor_aux=sensor_aux)
+         self.main_modality = main_modality
+         self.condition_classifier = condition_classifier
+         self.condition_text_entries = condition_text_entries
+         self.depth_on = depth_on
++        self.boundary_aux = boundary_aux
+ 
+     @classmethod
+     def from_config(cls, cfg, is_train=True):
+@@ -100,6 +105,8 @@
+             "condition_classifier": cfg.MODEL.CONDITION_CLASSIFIER.ENABLED,
+             "condition_text_entries": cfg.MODEL.CONDITION_CLASSIFIER.CONDITION_TEXT_ENTRIES,
+             "depth_on": cfg.MODEL.DEPTH_HEAD.ENABLED,
++            "sensor_aux": cfg.MODEL.SENSOR_AUX.ENABLED,
++            "boundary_aux": cfg.MODEL.BOUNDARY_AUX.ENABLED,
+             "depth_in_log_scale": cfg.MODEL.DEPTH_HEAD.LOSS.LOG_SCALE,
+             "is_train": is_train,
+             "meta": meta,
+@@ -216,6 +223,11 @@
+ 
+ 
+         image_shape = (image.shape[-2], image.shape[-1])  # h, w
++        if "gt_sensor_activity" in modality_images:
++            dataset_dict["gt_sensor_activity"] = pool_activity(modality_images.pop("gt_sensor_activity"))
++
++        if self.boundary_aux:
++            dataset_dict["gt_panoptic_boundary"] = pool_boundary_target(pan_seg_gt, segments_info)
+ 
+         # Pytorch's dataloader is efficient on torch.Tensor due to shared-memory,
+         # but not efficient on large generic data structures due to the use of pickle & mp.Queue.
+--- a/DGFusion/dgfusion/dgfusion.py
++++ b/DGFusion/dgfusion/dgfusion.py
+@@ -33,7 +33,9 @@
+ 
+ from dgfusion.modeling.modality_fusion.depth_token_guided_pca import DepthTokenGuidedPCA
+ 
++from .modeling.boundary_supervision import BoundarySupervision
+ from .modeling.criterion import SetCriterion
++from .modeling.sensor_activity import SensorActivityHeads
+ from .modeling.depth_head.semantic_fpn import build_depth_head
+ from .modeling.depth_feature_fusion.concat import build_depth_feature_fusion
+ 
+@@ -66,6 +68,8 @@
+             depth_as_main_modality: False,
+             depth_on: bool,
+             depth_adapter: None,
++            sensor_aux=None,
++            boundary_aux=None,
+             **kwargs,
+     ):
+         super().__init__(**kwargs)
+@@ -95,6 +99,15 @@
+ 
+ 
+         self.fuison_module_names = ['pca', 'querry_guided_addition']
++        self.sensor_activity = None
++        if sensor_aux is not None:
++            # Keep the baseline's RNG sequence for data loading and training.
++            with torch.random.fork_rng(devices=[]):
++                self.sensor_activity = SensorActivityHeads(self.backbone.output_shape(), sensor_aux)
++        self.boundary_supervision = None
++        if boundary_aux is not None:
++            with torch.random.fork_rng(devices=[]):
++                self.boundary_supervision = BoundarySupervision(self.backbone.output_shape(), boundary_aux.WEIGHT)
+ 
+     @classmethod
+     def from_config(cls, cfg):
+@@ -225,7 +238,7 @@
+         else:
+             depth_head = None
+ 
+-        if deep_supervision and depth_on:
++        if deep_supervision:
+             dec_layers = cfg.MODEL.ONE_FORMER.DEC_LAYERS
+             aux_weight_dict = {}
+             for i in range(dec_layers - 1):
+@@ -270,6 +283,8 @@
+             "condition_classifier_module": condition_classifier_module,
+             "qc_to_text_projector": qc_to_text_projector,
+             "depth_head_enabled": cfg.MODEL.DEPTH_HEAD.ENABLED,
++            "sensor_aux": cfg.MODEL.SENSOR_AUX if cfg.MODEL.SENSOR_AUX.ENABLED and cfg.MODEL.IS_TRAIN else None,
++            "boundary_aux": cfg.MODEL.BOUNDARY_AUX if cfg.MODEL.BOUNDARY_AUX.ENABLED and cfg.MODEL.IS_TRAIN else None,
+             "depth_head": depth_head,
+             "depth_features": cfg.MODEL.DEPTH_HEAD.FEATURE_MODATLITY,
+             "depth_adapter": depth_adapter,
+@@ -332,6 +347,36 @@
+             split_features[level] = {self.modalities[idx]: feature[:, idx, ...] for idx in range(self.number_modalities)}
+         return split_features
+ 
++    def _training_losses(self, batched_inputs, images, outputs, condition_logits):
++        texts = torch.cat([
++            self.text_tokenizer(sample["text"]).to(self.device).unsqueeze(0)
++            for sample in batched_inputs
++        ])
++        outputs.update(self.encode_text(texts))
++        if self.condition_text_encoder_module is not None:
++            outputs.update(condition_logits)
++            outputs.update(self.condition_text_encoder_module(batched_inputs))
++
++        instances = [sample["instances"].to(self.device) for sample in batched_inputs]
++        targets = self.prepare_targets(instances, images)
++        if self.depth_head_enabled:
++            height, width = images.tensor.shape[-2:]
++            for sample, target in zip(batched_inputs, targets):
++                image_height, image_width = sample["image"].shape[-2:]
++                padding = (0, width - image_width, 0, height - image_height)
++                target["gt_depth"] = F.pad(sample["gt_depth"].to(self.device), padding)
++                target["image"] = F.pad(
++                    sample["image"].to(device=self.device, dtype=torch.float32),
++                    padding, value=-1.0,
++                )
++                target["sem_seg"] = F.pad(
++                    sample["sem_seg"].to(self.device), padding, value=255,
++                )
++
++        losses = self.criterion(outputs, targets)
++        weights = self.criterion.weight_dict
++        return {name: loss * weights[name] for name, loss in losses.items() if name in weights}
++
+ 
+     def forward(self, batched_inputs):
+         if self.is_analysis:
+@@ -387,6 +432,10 @@
+                         features[level]["DEPTH"] = depth_head_features[level]
+ 
+         q_condition = None
++        sensor_losses = {}
++        if self.training and self.sensor_activity is not None:
++            sensor_losses = self.sensor_activity(features, batched_inputs)
++        q_condition_contrastive_logits = {}
+         if self.condition_classifier_module:
+             q_condition = self.condition_classifier_module(features)
+             if self.training:
+@@ -399,7 +448,7 @@
+ 
+         outputs = {}
+ 
+-        if self.depth_head_enabled and self.depth_on:
++        if self.depth_head_enabled and (self.training or self.depth_on):
+             if self.depth_features == "fused":
+                 depth_head_features = features.copy()
+             depth_prediction = self.depth_head(depth_head_features)
+@@ -409,9 +458,13 @@
+         outputs = {**outputs, **sem_seg_outputs}
+ 
+         if self.training:
+-            raise Exception(
+-                "Training code for DGFusion is not provided. Please use the inference or evaluation mode."
++            losses = self._training_losses(
++                batched_inputs, images, outputs, q_condition_contrastive_logits,
+             )
++            losses.update(sensor_losses)
++            if self.boundary_supervision is not None:
++                losses.update(self.boundary_supervision(features, batched_inputs))
++            return losses
+         else:
+             mask_cls_results = outputs["pred_logits"]
+             mask_pred_results = outputs["pred_masks"]
+@@ -543,4 +596,4 @@
+                         }
+                     )
+ 
+-            return panoptic_seg, class_confidence, instance_confidence, segments_info
+\ No newline at end of file
++            return panoptic_seg, class_confidence, instance_confidence, segments_info
+--- a/DGFusion/dgfusion/modeling/criterion.py
++++ b/DGFusion/dgfusion/modeling/criterion.py
+@@ -17,8 +17,9 @@
+     get_uncertain_point_coords_with_randomness,
+     point_sample,
+ )
+-from detectron2.layers.wrappers import move_device_like, shapes_to_tensor
+-
++from detectron2.layers.wrappers import shapes_to_tensor
++
++from oneformer.modeling.criterion import calculate_uncertainty, dice_loss_jit, dist_collect, sigmoid_ce_loss_jit
+ from oneformer.utils.misc import is_dist_avail_and_initialized, nested_tensor_from_tensor_list
+ from oneformer.utils import box_ops
+ import torch.distributed as dist

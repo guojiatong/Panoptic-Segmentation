@@ -1,0 +1,9 @@
+#!/bin/bash -l
+#$ -N joint_kitti_data
+#$ -j y
+#$ -pe omp 4
+#$ -l h_rt=04:00:00,mem_per_core=4G
+set -eo pipefail
+ulimit -c 0
+source "${JOINT_WORK:?}/activate.sh"
+python -u "$JOINT_WORK/prepare_kitti.py" --project-workers 4

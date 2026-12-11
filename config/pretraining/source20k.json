@@ -1,0 +1,20 @@
+{
+  "mode": "train",
+  "max_iter": 20000,
+  "global_batch": 8,
+  "world_size": 2,
+  "seed": 0,
+  "workers_per_rank": 2,
+  "crop": [
+    512,
+    1024
+  ],
+  "base_lr": 0.0001,
+  "backbone_multiplier": 0.1,
+  "weight_decay": 0.05,
+  "poly_power": 0.9,
+  "warmup": 0,
+  "clip_norm": 0.01,
+  "val_limit": 250,
+  "architecture": "CAFuser D2SwinTransformer + disposable two-stream FPN and dataset heads"
+}

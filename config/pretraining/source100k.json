@@ -1,0 +1,28 @@
+{
+  "mode": "train",
+  "max_iter": 100000,
+  "global_batch": 8,
+  "world_size": 2,
+  "seed": 0,
+  "workers_per_rank": 2,
+  "crop": [
+    512,
+    1024
+  ],
+  "base_lr": 0.0001,
+  "backbone_multiplier": 0.1,
+  "weight_decay": 0.05,
+  "poly_power": 0.9,
+  "warmup": 500,
+  "clip_norm": 0.01,
+  "val_limit": 250,
+  "architecture": "CAFuser D2SwinTransformer + disposable two-stream FPN and dataset heads",
+  "continuation": {
+    "parent_checkpoint": "runs/source20k/model_last.pth",
+    "parent_completed_iterations": 20000,
+    "additional_iterations": 80000,
+    "schedule": "100k-total polynomial envelope with 500-step restart warmup",
+    "warmup_start_factor": 0.01,
+    "not_equivalent_to_uninterrupted_100k": true
+  }
+}

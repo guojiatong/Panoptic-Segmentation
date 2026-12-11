@@ -1,0 +1,124 @@
+--- a/CAFuser/cafuser/modeling/criterion.py
++++ b/CAFuser/cafuser/modeling/criterion.py
+@@ -69,8 +69,11 @@
+         if self.condition_temperature is not None:
+             self.condition_logit_scale = nn.Parameter(torch.ones([]) * np.log(1 / condition_temperature))
+     
++    def distributed_losses(self):
++        return not getattr(self, "local_losses", False) and is_dist_avail_and_initialized()
++
+     def generate_labels(self, batch_size, image_x):
+-        if is_dist_avail_and_initialized():
++        if self.distributed_losses():
+             return torch.arange(batch_size, dtype=torch.long, device=image_x.device) + batch_size * dist.get_rank()
+         else:
+             return torch.arange(batch_size, dtype=torch.long, device=image_x.device)
+@@ -79,7 +82,7 @@
+         return F.normalize(features.flatten(1), dim=-1)
+ 
+     def compute_logits(self, image_x, text_x):
+-        if is_dist_avail_and_initialized():
++        if self.distributed_losses():
+             logits_per_img = image_x @ dist_collect(text_x).t()
+             logits_per_text = text_x @ dist_collect(image_x).t()
+         else:
+@@ -262,9 +265,10 @@
+         num_masks = torch.as_tensor(
+             [num_masks], dtype=torch.float, device=next(iter(outputs.values())).device
+         )
+-        if is_dist_avail_and_initialized():
++        if self.distributed_losses():
+             torch.distributed.all_reduce(num_masks)
+-        num_masks = torch.clamp(num_masks / get_world_size(), min=1).item()
++        world = get_world_size() if self.distributed_losses() else 1
++        num_masks = torch.clamp(num_masks / world, min=1).item()
+ 
+         # Compute all the requested losses
+         losses = {}
+--- a/train_swin_four_100k.py
++++ b/train_swin_four_100k.py
+@@ -1,10 +1,12 @@
+ """Run the official four-sensor Swin-T recipe with a 100k iteration budget."""
+ 
+ import argparse
++import errno
+ import json
+ import math
+ import os
+ from pathlib import Path
++from shutil import copyfile
+ 
+ import torch
+ 
+@@ -72,15 +74,24 @@
+         staged = self.output / ".model_best.link"
+         staged.unlink(missing_ok=True)
+         if not best.exists() or not best.samefile(latest):
+-            os.link(latest, staged)
++            try:
++                os.link(latest, staged)
++            except OSError as error:
++                if error.errno not in (errno.EPERM, errno.EOPNOTSUPP, errno.EXDEV):
++                    raise
++                copyfile(latest, staged)
+             staged.replace(best)
+ 
+-    def restore_outputs(self, start_iter):
++    def restore_outputs(self, start_iter, *, prior_best_host=None):
+         if not self.records or self.records[-1]["iteration"] + 1 != start_iter:
+             raise ValueError(f"Missing training history for resume iteration {start_iter}")
+         if self.best_iteration == start_iter:
+             self.publish_best()
+-        elif self.best_iteration is not None and not (self.output / "model_best.pth").is_file():
++        elif (
++            self.best_iteration is not None
++            and prior_best_host is None
++            and not (self.output / "model_best.pth").is_file()
++        ):
+             raise FileNotFoundError("Missing model_best.pth for the resumed run")
+         self.write_history()
+ 
+@@ -178,7 +189,7 @@
+     )
+ 
+ 
+-def run_training(options, cfg, trainer_type, name):
++def run_training(options, cfg, trainer_type, name, *, prior_best_host=None):
+     verify_splits(options.splits)
+     trainer = trainer_type(cfg)
+     trainer.resume_or_load(resume=options.resume)
+@@ -189,7 +200,7 @@
+         return
+ 
+     if options.resume and comm.is_main_process():
+-        trainer.loss_and_checkpoint.restore_outputs(trainer.start_iter)
++        trainer.loss_and_checkpoint.restore_outputs(trainer.start_iter, prior_best_host=prior_best_host)
+     LOGGER.info(
+         "100k %s starting at %d. Training set 1500, shared evaluation set 250, global batch 8",
+         name, trainer.start_iter,
+@@ -199,6 +210,25 @@
+ 
+     comm.synchronize()
+     checkpoint = options.output / "model_best.pth"
++    if prior_best_host and not checkpoint.is_file():
++        if comm.is_main_process():
++            hook = trainer.loss_and_checkpoint
++            best_iteration = hook.best_iteration
++            if best_iteration is None or best_iteration > trainer.start_iter:
++                raise FileNotFoundError(f"Missing best checkpoint from iteration {best_iteration}")
++            record = next(row for row in hook.records if row["iteration"] + 1 == best_iteration)
++            result = {
++                "checkpoint": checkpoint.name, "checkpoint_host": prior_best_host,
++                "iteration": best_iteration, "scenes": 250,
++                "validation_total_loss": record["validation_total_loss"],
++                **{key: value for key, value in record.items() if "/" in key},
++            }
++            write_atomic(options.output / "best_evaluation.json", json.dumps(result, indent=2) + "\n")
++            LOGGER.info(
++                "Selected checkpoint iteration %d, PQ %.4f, retained on %s",
++                best_iteration, result["panoptic_seg/PQ"], prior_best_host,
++            )
++        return
+     selected = DetectionCheckpointer(trainer.model).load(str(checkpoint), checkpointables=[])
+     best_iteration = selected["iteration"] + 1
+     del selected

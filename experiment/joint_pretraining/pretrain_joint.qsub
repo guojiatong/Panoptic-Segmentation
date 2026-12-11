@@ -1,0 +1,20 @@
+#!/bin/bash -l
+#$ -N joint_source_20k
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,gpu_type=L40S,gpu_memory=48G,h_rt=08:00:00
+#$ -l mem_per_core=8G
+set -eo pipefail
+ulimit -c 0
+source "${JOINT_WORK:?}/activate.sh"
+export TMPDIR="${JOINT_WORK:?}/tmp/js${JOB_ID}"
+mkdir -p "$TMPDIR"
+exec 9>"$JOINT_WORK/.source.lock"
+flock -n 9 || exit 2
+python -u "$JOINT_WORK/check_prepared_data.py"
+python -X faulthandler -u "$JOINT_WORK/pretrain_joint.py" \
+    --mode smoke --output "$JOINT_WORK/runs/source_smoke_${JOB_ID}"
+python -X faulthandler -u "$JOINT_WORK/pretrain_joint.py" \
+    --mode smoke --output "$JOINT_WORK/runs/source_smoke_${JOB_ID}" --resume
+python -X faulthandler -u "$JOINT_WORK/pretrain_joint.py" \
+    --mode train --output "$JOINT_WORK/runs/joint_source_20k"

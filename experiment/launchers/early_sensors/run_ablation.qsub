@@ -1,0 +1,55 @@
+#!/bin/bash -l
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,h_rt=12:00:00
+
+set -eo pipefail
+
+work_dir=${1:?Usage: qsub [resources] run_ablation.qsub WORK_DIR VARIANT MODE [EXTRA_ARGS...]}
+variant=${2:?Specify dinov3, rgb, or rgb_lidar}
+mode=${3:?Specify smoke, train, or test}
+shift 3
+
+team=${MUSES_TEAM_ROOT:?Set MUSES_TEAM_ROOT}
+repo="$team/cafuser/CAFuser"
+case "$variant" in
+    dinov3)
+        backbone=dinov3
+        sensors=four
+        weights="$work_dir/weights/dinov3_convnext_tiny.safetensors"
+        ;;
+    rgb|rgb_lidar)
+        backbone=swin_t
+        sensors="$variant"
+        weights="$work_dir/weights/swin_tiny_patch4_window7_224_22k.pkl"
+        ;;
+    *)
+        printf 'Unknown ablation %s\n' "$variant" >&2
+        exit 2
+        ;;
+esac
+
+test -s "$weights" || { printf 'Missing checkpoint %s\n' "$weights" >&2; exit 2; }
+source "$team/cafuser/activate_cafuser.sh"
+cd "$repo"
+export PYTHONDONTWRITEBYTECODE=1
+export WANDB_MODE=disabled
+export WANDB_DISABLE_GIT=true
+export WANDB_PROGRAM_RELPATH=train_ablation.py
+export PYTHONPATH="$repo:$work_dir/python-packages:${PYTHONPATH:-}"
+
+runner=(
+    python -X faulthandler -u "$work_dir/train_ablation.py"
+    --backbone "$backbone"
+    --backbone-weights "$weights"
+    --sensors "$sensors"
+    --splits "$team/splits/muses"
+)
+if [[ "$mode" == train && "${1:-}" == "--preflight" ]]; then
+    "${runner[@]}" --mode smoke --output "$work_dir/runs/${variant}_smoke_${JOB_ID:-$$}"
+    shift
+fi
+"${runner[@]}" \
+    --mode "$mode" \
+    --output "$work_dir/runs/${variant}_${mode}" \
+    "$@"

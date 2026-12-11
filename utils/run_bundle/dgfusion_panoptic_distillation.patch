@@ -1,0 +1,170 @@
+--- a/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
++++ b/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
+@@ -25,6 +25,7 @@
+ 
+ from .muses_sdk.muses_loader import MUSES_loader
+ from ...modeling.sensor_activity import pool_activity
++from panoptic_distillation import PANOPTIC_TASK, load_teacher_targets
+ 
+ __all__ = ["MUSESUnifiedDatasetMapper"]
+ 
+@@ -264,6 +265,16 @@
+         dataset_dict["text"] = text
+         dataset_dict["thing_ids"] = self.things
+ 
++        cache = os.environ.get("DGFUSION_DISTILL_CACHE")
++        if cache and self.muses_loader.is_train:
++            dataset_dict["distill_teacher"] = None
++            if task == PANOPTIC_TASK:
++                scene = dataset_dict["scene_info"]
++                dataset_dict["distill_teacher"] = load_teacher_targets(
++                    cache, dataset_dict["image_id"], (scene["height"], scene["width"]),
++                    transforms, pan_seg_gt, instances.gt_masks,
++                )
++
+         if self.condition_classifier:
+             dataset_dict["condition_text"] = [condition_meta_data[key] for key in self.condition_text_entries]
+ 
+--- a/DGFusion/dgfusion/dgfusion.py
++++ b/DGFusion/dgfusion/dgfusion.py
+@@ -34,6 +34,7 @@
+ from dgfusion.modeling.modality_fusion.depth_token_guided_pca import DepthTokenGuidedPCA
+ 
+ from .modeling.criterion import SetCriterion
++from panoptic_distillation import LOSS_NAMES as DISTILLATION_LOSSES
+ from .modeling.sensor_activity import SensorActivityHeads
+ from .modeling.depth_head.semantic_fpn import build_depth_head
+ from .modeling.depth_feature_fusion.concat import build_depth_feature_fusion
+@@ -239,6 +240,7 @@
+                 aux_weight_dict.update({k + f"_{i}": v for k, v in weight_dict.items()})
+             weight_dict.update(aux_weight_dict)
+ 
++        weight_dict.update(dict.fromkeys(DISTILLATION_LOSSES, 1.0))
+         criterion = SetCriterion(
+             sem_seg_head.num_classes,
+             matcher=matcher,
+@@ -366,6 +368,9 @@
+                     sample["sem_seg"].to(self.device), padding, value=255,
+                 )
+ 
++        # The mapper supplies the key on every rank, including non-panoptic batches.
++        if "distill_teacher" in batched_inputs[0]:
++            outputs["distill_teacher"] = [sample["distill_teacher"] for sample in batched_inputs]
+         losses = self.criterion(outputs, targets)
+         weights = self.criterion.weight_dict
+         return {name: loss * weights[name] for name, loss in losses.items() if name in weights}
+--- a/DGFusion/dgfusion/modeling/criterion.py
++++ b/DGFusion/dgfusion/modeling/criterion.py
+@@ -22,6 +22,7 @@
+ from oneformer.modeling.criterion import calculate_uncertainty, dice_loss_jit, dist_collect, sigmoid_ce_loss_jit
+ from oneformer.utils.misc import is_dist_avail_and_initialized, nested_tensor_from_tensor_list
+ from oneformer.utils import box_ops
++from panoptic_distillation import distillation_losses
+ import torch.distributed as dist
+ import diffdist.functional as diff_dist
+ import numpy as np
+@@ -555,7 +556,8 @@
+              targets: list of dicts, such that len(targets) == batch_size.
+                       The expected keys in each dict depends on the losses applied, see each loss' doc
+         """
+-        outputs_without_aux = {k: v for k, v in outputs.items() if k != "aux_outputs"}
++        teacher = outputs.get("distill_teacher")
++        outputs_without_aux = {k: v for k, v in outputs.items() if k not in ("aux_outputs", "distill_teacher")}
+ 
+         # Retrieve the matching between the outputs of the last layer and the targets
+         indices = self.matcher(outputs_without_aux, targets)
+@@ -573,6 +575,8 @@
+         losses = {}
+         for loss in self.losses:
+             losses.update(self.get_loss(loss, outputs, targets, indices, num_masks))
++        if teacher is not None:
++            losses.update(distillation_losses(outputs, targets, indices, teacher))
+ 
+         # In case of auxiliary losses, we repeat this process with the output of each intermediate layer.
+         if "aux_outputs" in outputs:
+--- a/train_swin_four_100k.py
++++ b/train_swin_four_100k.py
+@@ -17,6 +17,7 @@
+ from detectron2.evaluation.testing import flatten_results_dict
+ from detectron2.utils import comm
+ from detectron2.utils.events import CommonMetricPrinter, EventStorage
++from panoptic_distillation import LOSS_NAMES as DISTILLATION_LOSSES
+ 
+ 
+ GPU_COUNT = 4
+@@ -93,8 +94,9 @@
+             latest = trainer.storage.latest()
+             loss, _ = latest["total_loss"]
+             self.train_sum += float(loss)
+-            for name in getattr(trainer, "sensor_loss_names", ()):
+-                self.sensor_sums[name] = self.sensor_sums.get(name, 0.0) + float(latest[name][0])
++            for name in (*trainer.sensor_loss_names, *DISTILLATION_LOSSES):
++                if name in latest:
++                    self.sensor_sums[name] = self.sensor_sums.get(name, 0.0) + float(latest[name][0])
+         if completed % LOSS_INTERVAL:
+             return
+ 
+@@ -113,7 +115,8 @@
+         self.train_sum = 0.0
+         for name, total in self.sensor_sums.items():
+             record[name] = total / LOSS_INTERVAL
+-            record[f"validation_{name}"] = trainer.validation_sensor_losses[name]
++            if name in trainer.validation_sensor_losses:
++                record[f"validation_{name}"] = trainer.validation_sensor_losses[name]
+         self.sensor_sums.clear()
+         improved = False
+         if results is not None:
+@@ -163,17 +166,30 @@
+ 
+ 
+ def preflight(trainer):
++    totals = dict.fromkeys(DISTILLATION_LOSSES, 0.0)
+     with EventStorage(0) as storage:
+         for iteration in range(12):
+             trainer.iter = iteration
+             trainer.run_step()
++            if comm.is_main_process():
++                for name in totals:
++                    totals[name] += storage.latest()[name][0]
+             storage.step()
++    valid = not comm.is_main_process() or all(math.isfinite(value) and value > 0 for value in totals.values())
++    if not all(comm.all_gather(valid)):
++        raise FloatingPointError(f"Distillation preflight did not exercise both losses: {totals}")
++    if comm.is_main_process():
++        LOGGER.info("Verified finite, positive distillation losses in preflight %s", totals)
+     if not trainer.optimizer.state:
+         raise RuntimeError("No optimizer update completed during GPU preflight")
+ 
+     model = trainer.model.module
++    smoke_cfg = trainer.cfg.clone()
++    smoke_cfg.defrost()
++    smoke_cfg.DATALOADER.NUM_WORKERS = 0
++    smoke_cfg.freeze()
+     with inference_context(model), torch.no_grad():
+-        batch = next(iter(trainer.build_test_loader(trainer.cfg, VALIDATION_DATASET)))
++        batch = next(iter(trainer.build_test_loader(smoke_cfg, VALIDATION_DATASET)))
+         model(batch)
+     loss = trainer.validation_loss(limit=comm.get_world_size())
+     torch.cuda.synchronize()
+--- a/teacher/DGFusion/dgfusion/dgfusion.py
++++ b/teacher/DGFusion/dgfusion/dgfusion.py
+@@ -363,7 +363,7 @@
+         return {name: loss * weights[name] for name, loss in losses.items() if name in weights}
+ 
+ 
+-    def forward(self, batched_inputs):
++    def forward(self, batched_inputs, *, raw_panoptic=False):
+         if self.is_analysis:
+             batched_inputs[0]['modalities'] = self.modalities
+             for modality in batched_inputs[0]['modalities']:
+@@ -438,6 +438,10 @@
+ 
+         sem_seg_outputs = self.sem_seg_head(features, tasks)        
+         outputs = {**outputs, **sem_seg_outputs}
++        if raw_panoptic:
++            if self.training or len(batched_inputs) != 1:
++                raise ValueError("Raw teacher predictions require one scene in evaluation mode")
++            return sem_seg_outputs, images.image_sizes[0], images.tensor.shape[-2:]
+ 
+         if self.training:
+             return self._training_losses(

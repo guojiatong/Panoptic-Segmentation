@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,gpu_type=L40S,gpu_memory=48G,h_rt=24:00:00
+set -euo pipefail
+# Pass the project, queue and a different GPU allocation on the qsub command line.
+repo="${PANOPTIC_REPO:-${SGE_O_WORKDIR:-$PWD}}"
+exec "${PYTHON:-python}" "$repo/main_config.py" "$@"

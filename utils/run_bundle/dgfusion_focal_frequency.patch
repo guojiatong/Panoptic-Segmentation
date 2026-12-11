@@ -1,0 +1,104 @@
+--- a/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
++++ b/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
+@@ -7,6 +7,7 @@ MODEL:
+   META_ARCHITECTURE: "DGFusion"
+   SENSOR_AUX:
+     ENABLED: True
++    FREQUENCY_WEIGHT: 1.0
+   BACKBONE:
+     NAME: "D2SwinTransformer"
+   SWIN:
+--- a/DGFusion/dgfusion/config.py
++++ b/DGFusion/dgfusion/config.py
+@@ -10,6 +10,7 @@ __all__ = ["add_depth_prediction_config"]
+ 
+ def add_depth_prediction_config(cfg):
+     cfg.MODEL.SENSOR_AUX = CN({"ENABLED": False, "RADAR_WEIGHT": 1.0, "EVENT_WEIGHT": 1.0})
++    cfg.MODEL.SENSOR_AUX.FREQUENCY_WEIGHT = 0.0
+     cfg.MODEL.TEST.DEPTH_ON = False
+     cfg.MODEL.TEST.SAVE_PREDICTIONS.DEPTH = False
+ 
+--- a/DGFusion/dgfusion/modeling/sensor_activity.py
++++ b/DGFusion/dgfusion/modeling/sensor_activity.py
+@@ -7,6 +7,7 @@
+ 
+ ACTIVITY_STRIDE = 8
+ LOSS_NAMES = ("loss_radar_activity", "loss_event_activity")
++FREQUENCY_LOSS_NAMES = ("loss_radar_frequency", "loss_event_frequency")
+ 
+ 
+ def pool_activity(activity):
+@@ -29,6 +30,20 @@ def balanced_bce(logits, target, valid):
+     return ((pos_loss + neg_loss) / groups.clamp_min(1)).mean()
+ 
+ 
++def focal_frequency_loss(logits, target, valid):
++    """Apply Jiang et al. (ICCV 2021), Eqs. 9–10, to masked activity probabilities."""
++    # The FFT is linear, so one transform gives the difference of the two spectra.
++    residual = (logits.float().sigmoid() - target.float()).masked_fill(~valid, 0)
++    spectrum = torch.fft.fft2(residual, norm="ortho")
++    power = spectrum.real.square() + spectrum.imag.square()
++    magnitude = power.detach().sqrt()
++    peak = magnitude.amax(dim=(-2, -1), keepdim=True)
++    weights = magnitude / peak.clamp_min(torch.finfo(power.dtype).tiny)
++    valid_pixels = valid.sum(dim=(-2, -1))
++    loss_per_map = (weights * power).sum(dim=(-2, -1)) / valid_pixels.clamp_min(1)
++    return loss_per_map.mean(dim=1).sum() / valid_pixels.gt(0).sum().clamp_min(1)
++
++
+ class ActivityHead(nn.Module):
+     def __init__(self, shapes, channels):
+         super().__init__()
+@@ -52,6 +67,11 @@ class SensorActivityHeads(nn.Module):
+         self.event = ActivityHead(shapes, 2)
+         self.radar_weight = cfg.RADAR_WEIGHT
+         self.event_weight = cfg.EVENT_WEIGHT
++        self.frequency_weight = cfg.FREQUENCY_WEIGHT
++        if not 0.0 <= self.frequency_weight < float("inf"):
++            raise ValueError("The focal frequency loss weight must be finite and non-negative")
++        if self.frequency_weight:
++            self.loss_names = LOSS_NAMES + FREQUENCY_LOSS_NAMES
+ 
+     def forward(self, features, samples):
+         radar = self.radar(features)
+@@ -66,7 +86,11 @@ class SensorActivityHeads(nn.Module):
+             labels.append(F.pad(target, (0, width - w, 0, height - h)))
+         labels = torch.stack(labels)
+         radar_target, event_target, valid = labels.split((1, 2, 1), dim=1)
+-        return {
++        losses = {
+             LOSS_NAMES[0]: self.radar_weight * balanced_bce(radar, radar_target, valid),
+             LOSS_NAMES[1]: self.event_weight * balanced_bce(event, event_target, valid),
+         }
++        if self.frequency_weight:
++            losses[FREQUENCY_LOSS_NAMES[0]] = self.frequency_weight * focal_frequency_loss(radar, radar_target, valid)
++            losses[FREQUENCY_LOSS_NAMES[1]] = self.frequency_weight * focal_frequency_loss(event, event_target, valid)
++        return losses
+--- a/run_dgfusion_100k.qsub
++++ b/run_dgfusion_100k.qsub
+@@ -1,6 +1,6 @@
+ #!/bin/bash -l
+ #$ -P ec500wc
+-#$ -N ec500_dgfusion_100k
++#$ -N ec500_dgfusion_ffl_100k
+ #$ -j y
+ #$ -pe omp 8
+ #$ -l gpus=2,h_rt=24:00:00,gpu_memory=48G,gpu_c=8.6,gpu_type=A40
+--- a/train_dgfusion_100k.py
++++ b/train_dgfusion_100k.py
+@@ -1,5 +1,6 @@
+ """Train the published four-sensor MUSES DGFusion configuration for 100k iterations."""
+ 
++import os
+ import sys
+ from pathlib import Path
+ 
+@@ -12,7 +13,7 @@ import test_net as dgfusion_entry
+ from dgfusion import MUSESTestDatasetMapper, MUSESUnifiedDatasetMapper
+ 
+ 
+-GPU_COUNT = 2
++GPU_COUNT = int(os.environ.get("DGFUSION_NUM_GPUS", "2"))
+ CONFIG = UPSTREAM / "configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml"
+ 
+ if Path(dgfusion_entry.__file__).resolve() != UPSTREAM / "test_net.py":

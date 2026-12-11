@@ -1,0 +1,18 @@
+#!/bin/bash -l
+#$ -N joint_muses_100k
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,gpu_type=L40S,gpu_memory=48G,h_rt=36:00:00
+#$ -l mem_per_core=8G
+set -eo pipefail
+ulimit -c 0
+source "${JOINT_WORK:?}/activate.sh"
+export TMPDIR="${JOINT_WORK:?}/tmp/jm${JOB_ID}"
+mkdir -p "$TMPDIR"
+exec 9>"$JOINT_WORK/.muses.lock"
+flock -n 9 || exit 2
+export WANDB_PROGRAM_RELPATH=finetune_muses.py
+python -X faulthandler -u "$JOINT_WORK/finetune_muses.py" \
+    --preflight --output "$JOINT_WORK/runs/muses_preflight_${JOB_ID}"
+python -X faulthandler -u "$JOINT_WORK/finetune_muses.py" \
+    --output "$JOINT_WORK/runs/muses_joint_100k"

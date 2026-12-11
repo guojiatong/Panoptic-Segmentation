@@ -1,0 +1,202 @@
+--- a/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
++++ b/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
+@@ -7,6 +7,9 @@
+   META_ARCHITECTURE: "DGFusion"
+   SENSOR_AUX:
+     ENABLED: True
++  BOUNDARY_AUX:
++    ENABLED: True
++    WEIGHT: 0.3
+   BACKBONE:
+     NAME: "D2SwinTransformer"
+   SWIN:
+--- a/DGFusion/dgfusion/config.py
++++ b/DGFusion/dgfusion/config.py
+@@ -10,6 +10,7 @@
+ 
+ def add_depth_prediction_config(cfg):
+     cfg.MODEL.SENSOR_AUX = CN({"ENABLED": False, "RADAR_WEIGHT": 1.0, "EVENT_WEIGHT": 1.0})
++    cfg.MODEL.BOUNDARY_AUX = CN({"ENABLED": False, "WEIGHT": 0.3})
+     cfg.MODEL.TEST.DEPTH_ON = False
+     cfg.MODEL.TEST.SAVE_PREDICTIONS.DEPTH = False
+ 
+--- a/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
++++ b/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
+@@ -24,6 +24,7 @@
+ from oneformer.utils.box_ops import masks_to_boxes
+ 
+ from .muses_sdk.muses_loader import MUSES_loader
++from ...modeling.boundary_supervision import pool_boundary_target
+ from ...modeling.sensor_activity import pool_activity
+ 
+ __all__ = ["MUSESUnifiedDatasetMapper"]
+@@ -49,6 +50,7 @@
+                  depth_on=False,
+                  depth_in_log_scale=False,
+                  sensor_aux=False,
++                 boundary_aux=False,
+                  **kwargs):
+         super().__init__(**kwargs)
+         self.muses_loader = MUSES_loader(modalities_cfg, muses_data_root, kwargs['is_train'],
+@@ -58,6 +60,7 @@
+         self.condition_classifier = condition_classifier
+         self.condition_text_entries = condition_text_entries
+         self.depth_on = depth_on
++        self.boundary_aux = boundary_aux
+ 
+     @classmethod
+     def from_config(cls, cfg, is_train=True):
+@@ -103,6 +106,7 @@
+             "condition_text_entries": cfg.MODEL.CONDITION_CLASSIFIER.CONDITION_TEXT_ENTRIES,
+             "depth_on": cfg.MODEL.DEPTH_HEAD.ENABLED,
+             "sensor_aux": cfg.MODEL.SENSOR_AUX.ENABLED,
++            "boundary_aux": cfg.MODEL.BOUNDARY_AUX.ENABLED,
+             "depth_in_log_scale": cfg.MODEL.DEPTH_HEAD.LOSS.LOG_SCALE,
+             "is_train": is_train,
+             "meta": meta,
+@@ -222,6 +226,9 @@
+         if "gt_sensor_activity" in modality_images:
+             dataset_dict["gt_sensor_activity"] = pool_activity(modality_images.pop("gt_sensor_activity"))
+ 
++        if self.boundary_aux:
++            dataset_dict["gt_panoptic_boundary"] = pool_boundary_target(pan_seg_gt, segments_info)
++
+         # Pytorch's dataloader is efficient on torch.Tensor due to shared-memory,
+         # but not efficient on large generic data structures due to the use of pickle & mp.Queue.
+         # Therefore it's important to use torch.Tensor.
+--- a/DGFusion/dgfusion/dgfusion.py
++++ b/DGFusion/dgfusion/dgfusion.py
+@@ -33,6 +33,7 @@
+ 
+ from dgfusion.modeling.modality_fusion.depth_token_guided_pca import DepthTokenGuidedPCA
+ 
++from .modeling.boundary_supervision import BoundarySupervision
+ from .modeling.criterion import SetCriterion
+ from .modeling.sensor_activity import SensorActivityHeads
+ from .modeling.depth_head.semantic_fpn import build_depth_head
+@@ -68,6 +69,7 @@
+             depth_on: bool,
+             depth_adapter: None,
+             sensor_aux=None,
++            boundary_aux=None,
+             **kwargs,
+     ):
+         super().__init__(**kwargs)
+@@ -102,6 +104,10 @@
+             # Keep the baseline's RNG sequence for data loading and training.
+             with torch.random.fork_rng(devices=[]):
+                 self.sensor_activity = SensorActivityHeads(self.backbone.output_shape(), sensor_aux)
++        self.boundary_supervision = None
++        if boundary_aux is not None:
++            with torch.random.fork_rng(devices=[]):
++                self.boundary_supervision = BoundarySupervision(self.backbone.output_shape(), boundary_aux.WEIGHT)
+ 
+     @classmethod
+     def from_config(cls, cfg):
+@@ -278,6 +284,7 @@
+             "qc_to_text_projector": qc_to_text_projector,
+             "depth_head_enabled": cfg.MODEL.DEPTH_HEAD.ENABLED,
+             "sensor_aux": cfg.MODEL.SENSOR_AUX if cfg.MODEL.SENSOR_AUX.ENABLED and cfg.MODEL.IS_TRAIN else None,
++            "boundary_aux": cfg.MODEL.BOUNDARY_AUX if cfg.MODEL.BOUNDARY_AUX.ENABLED and cfg.MODEL.IS_TRAIN else None,
+             "depth_head": depth_head,
+             "depth_features": cfg.MODEL.DEPTH_HEAD.FEATURE_MODATLITY,
+             "depth_adapter": depth_adapter,
+@@ -455,6 +462,8 @@
+                 batched_inputs, images, outputs, q_condition_contrastive_logits,
+             )
+             losses.update(sensor_losses)
++            if self.boundary_supervision is not None:
++                losses.update(self.boundary_supervision(features, batched_inputs))
+             return losses
+         else:
+             mask_cls_results = outputs["pred_logits"]
+--- a/plateau_training.py
++++ b/plateau_training.py
+@@ -78,7 +78,10 @@
+     def __init__(self, cfg):
+         super().__init__(cfg)
+         model = getattr(self.model, "module", self.model)
+-        self.sensor_loss_names = getattr(getattr(model, "sensor_activity", None), "loss_names", ())
++        self.auxiliary_loss_names = tuple(
++            name for head in ("sensor_activity", "boundary_supervision")
++            for name in getattr(getattr(model, head, None), "loss_names", ())
++        )
+         self.checkpointer = ReplicaCheckpointer(
+             self.model, self.cfg.OUTPUT_DIR,
+             trainer=weakref.proxy(self), optimizer=self.optimizer,
+@@ -113,7 +116,7 @@
+         )
+         model = self.model.module
+         device = torch.cuda.current_device()
+-        totals = torch.zeros(2 + len(self.sensor_loss_names), device=model.device, dtype=torch.float64)
++        totals = torch.zeros(2 + len(self.auxiliary_loss_names), device=model.device, dtype=torch.float64)
+         with validation_loss_mode(model), torch.random.fork_rng(devices=[device]):
+             torch.random.default_generator.manual_seed(cfg.SEED)
+             torch.cuda.manual_seed(cfg.SEED)
+@@ -122,13 +125,13 @@
+                 if step * sampler.num_replicas + sampler.rank < len(records):
+                     totals[0] += sum(losses.values())
+                     totals[1] += len(batch)
+-                    for i, name in enumerate(self.sensor_loss_names, start=2):
++                    for i, name in enumerate(self.auxiliary_loss_names, start=2):
+                         totals[i] += losses[name]
+         torch.distributed.all_reduce(totals)
+-        total, count, *sensor_sums = totals.tolist()
++        total, count, *auxiliary_sums = totals.tolist()
+         if count != len(records) or not math.isfinite(total):
+             raise RuntimeError(f"Invalid validation loss sum {total} across {count} of {len(records)} scenes")
+-        self.validation_sensor_losses = {name: value / count for name, value in zip(self.sensor_loss_names, sensor_sums)}
++        self.validation_auxiliary_losses = dict(zip(self.auxiliary_loss_names, (value / count for value in auxiliary_sums)))
+         return total / count
+ 
+ 
+--- a/train_swin_four_100k.py
++++ b/train_swin_four_100k.py
+@@ -54,7 +54,7 @@
+         self.best_pq = None
+         self.best_iteration = None
+         self.train_sum = 0.0
+-        self.sensor_sums = {}
++        self.auxiliary_sums = {}
+ 
+     def state_dict(self):
+         return {"records": self.records, "best_pq": self.best_pq, "best_iteration": self.best_iteration}
+@@ -93,8 +93,8 @@
+             latest = trainer.storage.latest()
+             loss, _ = latest["total_loss"]
+             self.train_sum += float(loss)
+-            for name in getattr(trainer, "sensor_loss_names", ()):
+-                self.sensor_sums[name] = self.sensor_sums.get(name, 0.0) + float(latest[name][0])
++            for name in getattr(trainer, "auxiliary_loss_names", ()):
++                self.auxiliary_sums[name] = self.auxiliary_sums.get(name, 0.0) + float(latest[name][0])
+         if completed % LOSS_INTERVAL:
+             return
+ 
+@@ -111,10 +111,10 @@
+             "lr": max(group["lr"] for group in trainer.optimizer.param_groups),
+         }
+         self.train_sum = 0.0
+-        for name, total in self.sensor_sums.items():
++        for name, total in self.auxiliary_sums.items():
+             record[name] = total / LOSS_INTERVAL
+-            record[f"validation_{name}"] = trainer.validation_sensor_losses[name]
+-        self.sensor_sums.clear()
++            record[f"validation_{name}"] = trainer.validation_auxiliary_losses[name]
++        self.auxiliary_sums.clear()
+         improved = False
+         if results is not None:
+             record.update({key: float(value) for key, value in flatten_results_dict(results).items()})
+@@ -176,6 +176,13 @@
+         batch = next(iter(trainer.build_test_loader(trainer.cfg, VALIDATION_DATASET)))
+         model(batch)
+     loss = trainer.validation_loss(limit=comm.get_world_size())
++    head = getattr(model, "boundary_supervision", None)
++    if head is not None:
++        moment = trainer.optimizer.state.get(head.predictor.weight, {}).get("exp_avg_sq")
++        if moment is None or not torch.isfinite(moment).all() or not torch.count_nonzero(moment):
++            raise RuntimeError("No finite boundary-head update during GPU preflight")
++        LOGGER.info("Boundary preflight passed, weighted validation loss %.6f",
++                    trainer.validation_auxiliary_losses["loss_boundary"])
+     torch.cuda.synchronize()
+     device = torch.cuda.get_device_properties(torch.cuda.current_device())
+     peaks = comm.all_gather((device.name, torch.cuda.max_memory_reserved() / 2**30))

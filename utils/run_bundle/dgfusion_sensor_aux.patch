@@ -1,0 +1,316 @@
+diff --git a/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml b/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
+index f1ab447..bdfe9cd 100644
+--- a/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
++++ b/DGFusion/configs/muses/swin/dgfusion_swin_tiny_bs8_180k_muses_clre.yaml
+@@ -5,6 +5,8 @@ INPUT:
+ 
+ MODEL:
+   META_ARCHITECTURE: "DGFusion"
++  SENSOR_AUX:
++    ENABLED: True
+   BACKBONE:
+     NAME: "D2SwinTransformer"
+   SWIN:
+@@ -69,4 +71,4 @@ SOLVER:
+   MAX_ITER: 180000
+   BASE_LR: 0.00018
+ 
+-SEED: 0
+\ No newline at end of file
++SEED: 0
+diff --git a/DGFusion/dgfusion/config.py b/DGFusion/dgfusion/config.py
+index 3bdbd89..904ae88 100644
+--- a/DGFusion/dgfusion/config.py
++++ b/DGFusion/dgfusion/config.py
+@@ -9,6 +9,7 @@ __all__ = ["add_depth_prediction_config"]
+ 
+ 
+ def add_depth_prediction_config(cfg):
++    cfg.MODEL.SENSOR_AUX = CN({"ENABLED": False, "RADAR_WEIGHT": 1.0, "EVENT_WEIGHT": 1.0})
+     cfg.MODEL.TEST.DEPTH_ON = False
+     cfg.MODEL.TEST.SAVE_PREDICTIONS.DEPTH = False
+ 
+@@ -44,4 +45,4 @@ def add_depth_prediction_config(cfg):
+     cfg.MODEL.DEPTH_HEAD.FINAL_RELU = False
+ 
+     cfg.MODEL.FUSION.DT = CN()
+-    cfg.MODEL.FUSION.DT.FEATURE_TO_TOKEN_PROJ = True
+\ No newline at end of file
++    cfg.MODEL.FUSION.DT.FEATURE_TO_TOKEN_PROJ = True
+diff --git a/DGFusion/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py b/DGFusion/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
+index da2c000..7206ccd 100644
+--- a/DGFusion/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
++++ b/DGFusion/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
+@@ -37,9 +37,11 @@ class MUSES_loader:
+                 target_shape=(1080,1920,3),
+                 missing_mod = [None],
+                 depth_in_log_scale=True,
+-                load_depth=False):
++                load_depth=False,
++                sensor_aux=False):
+ 
+         self.modalities = modalities_cfg
++        self.sensor_aux = sensor_aux
+         self.main_modality = self.modalities.MAIN_MODALITY.upper()
+         modality_order = self.modalities.ORDER
+         if modality_order != ["CAMERA", "LIDAR", "EVENT_CAMERA", "RADAR", "REF_IMAGE"]:
+@@ -72,7 +74,7 @@ class MUSES_loader:
+         file_name = file_name.replace(self.modalities.CAMERA.EXTENSION, extension)
+         return file_name
+ 
+-    def load_modality_from_raw(self, modality, modality_file_name, scene_meta_data, dtype=np.float32):
++    def load_modality_from_raw(self, modality, modality_file_name, scene_meta_data, dtype=np.float32, dilate=True):
+         if modality == "LIDAR":
+             lidar_image = load_lidar_projection(modality_file_name, self.calib_data, scene_meta_data,
+                                                    motion_compensation=self.modalities[modality].MOTION_COMPENSATION,
+@@ -98,13 +100,13 @@ class MUSES_loader:
+             modality_image = load_radar_projection(modality_file_name, self.calib_data, scene_meta_data,
+                                                    motion_compensation=self.modalities[modality].MOTION_COMPENSATION,
+                                                    muses_root=self.muses_data_root,
+-                                                   enlarge_radar_points=self.modalities[modality].DILATION.ENABLED,
++                                                   enlarge_radar_points=dilate and self.modalities[modality].DILATION.ENABLED,
+                                                    dialtion_kernal=self.modalities[modality].DILATION.KERNAL,
+                                                    intensity_threshold=self.modalities[modality].INTENSITY_THRESHOLD,
+                                                    max_distance=self.modalities[modality].MAX_DISTANCE)
+         elif modality == "EVENT_CAMERA":
+             modality_image = load_event_camera_projection(modality_file_name, self.calib_data,
+-                                                   enlarge_event_camera_points=self.modalities[modality].DILATION.ENABLED,
++                                                   enlarge_event_camera_points=dilate and self.modalities[modality].DILATION.ENABLED,
+                                                    dialtion_kernal=self.modalities[modality].DILATION.KERNAL)
+         elif modality == "CAMERA" or modality == "REF_IMAGE":
+             modality_image = cv2.imread(modality_file_name, cv2.IMREAD_UNCHANGED)
+@@ -209,13 +211,28 @@ class MUSES_loader:
+         
+ 
+     def __call__(self, dataset_dict):
+-        if not all(self.load_projected.values()):
++        if self.sensor_aux or not all(self.load_projected.values()):
+             scene_meta_data = self.meta_data[dataset_dict['image_id']]
+         modality_images = {}
+         gt_depth = None
++        if self.sensor_aux:
++            activity = np.zeros((*self.target_shape[:2], 4), dtype=np.uint8)
+         for modality in self.modalities.ORDER:
+             if self.modalities[modality].LOAD:
+                 drop_modality = self.should_drop_modality(modality)
++                raw = None
++                if self.sensor_aux:
++                    if modality == "CAMERA":
++                        missing = drop_modality if self.is_train else modality in self.missing_mod
++                        activity[..., 3] = not missing
++                    elif modality in ("RADAR", "EVENT_CAMERA"):
++                        # Keep true supervision even when this sensor input was dropped.
++                        path = self.get_modality_file_name(dataset_dict, modality, False)
++                        raw = self.load_modality_from_raw(modality, path, scene_meta_data, dilate=False)
++                        if modality == "RADAR":
++                            activity[..., 0] = raw[..., 0] > 0
++                        else:
++                            activity[..., 1:3] = raw[..., :2] > 0
+                 if drop_modality and self.is_train and modality != 'LIDAR':
+                     modality_image = np.zeros(self.target_shape, dtype=np.float32)
+                 elif not self.is_train and modality in self.missing_mod:
+@@ -232,6 +249,9 @@ class MUSES_loader:
+                                                    motion_compensation=True,
+                                                    muses_root=self.muses_data_root,
+                                                    enlarge_lidar_points=False)
++                    elif raw is not None:
++                        dilation = self.modalities[modality].DILATION
++                        modality_image = enlarge_points_in_image(raw, kernel_shape=dilation.KERNAL) if dilation.ENABLED else raw
+                     else:
+                         modality_image = self.load_modality_from_raw(modality, modality_file_name, scene_meta_data)                    
+                         if modality == "LIDAR":
+@@ -254,6 +274,8 @@ class MUSES_loader:
+         # Apply augmentations
+         if self.is_train:
+             modality_images = self.augmentations(modality_images)
++        if self.sensor_aux:
++            modality_images["gt_sensor_activity"] = activity
+ 
+         if self.load_depth:
+             if gt_depth is None:
+@@ -276,4 +298,4 @@ class MUSES_loader:
+             raise ValueError(f"Unexpected range value.")
+         background_idx = channel == 0
+         channel[~background_idx] = np.log(channel[~background_idx])
+-        return channel
+\ No newline at end of file
++        return channel
+diff --git a/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py b/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
+index 97593bf..7509f10 100644
+--- a/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
++++ b/DGFusion/dgfusion/data/dataset_mappers/muses_unified_dataset_mapper.py
+@@ -24,6 +24,7 @@ from oneformer.data.tokenizer import SimpleTokenizer, Tokenize
+ from oneformer.utils.box_ops import masks_to_boxes
+ 
+ from .muses_sdk.muses_loader import MUSES_loader
++from ...modeling.sensor_activity import pool_activity
+ 
+ __all__ = ["MUSESUnifiedDatasetMapper"]
+ 
+@@ -47,11 +48,12 @@ class MUSESUnifiedDatasetMapper(OneFormerUnifiedDatasetMapper):
+                  condition_text_entries=[],
+                  depth_on=False,
+                  depth_in_log_scale=False,
++                 sensor_aux=False,
+                  **kwargs):
+         super().__init__(**kwargs)
+         self.muses_loader = MUSES_loader(modalities_cfg, muses_data_root, kwargs['is_train'],
+                                          depth_in_log_scale=depth_in_log_scale,
+-                                         load_depth=depth_on)
++                                         load_depth=depth_on, sensor_aux=sensor_aux)
+         self.main_modality = main_modality
+         self.condition_classifier = condition_classifier
+         self.condition_text_entries = condition_text_entries
+@@ -100,6 +102,7 @@ class MUSESUnifiedDatasetMapper(OneFormerUnifiedDatasetMapper):
+             "condition_classifier": cfg.MODEL.CONDITION_CLASSIFIER.ENABLED,
+             "condition_text_entries": cfg.MODEL.CONDITION_CLASSIFIER.CONDITION_TEXT_ENTRIES,
+             "depth_on": cfg.MODEL.DEPTH_HEAD.ENABLED,
++            "sensor_aux": cfg.MODEL.SENSOR_AUX.ENABLED,
+             "depth_in_log_scale": cfg.MODEL.DEPTH_HEAD.LOSS.LOG_SCALE,
+             "is_train": is_train,
+             "meta": meta,
+@@ -216,6 +219,8 @@ class MUSESUnifiedDatasetMapper(OneFormerUnifiedDatasetMapper):
+ 
+ 
+         image_shape = (image.shape[-2], image.shape[-1])  # h, w
++        if "gt_sensor_activity" in modality_images:
++            dataset_dict["gt_sensor_activity"] = pool_activity(modality_images.pop("gt_sensor_activity"))
+ 
+         # Pytorch's dataloader is efficient on torch.Tensor due to shared-memory,
+         # but not efficient on large generic data structures due to the use of pickle & mp.Queue.
+diff --git a/DGFusion/dgfusion/dgfusion.py b/DGFusion/dgfusion/dgfusion.py
+index faf0f77..e235c4c 100644
+--- a/DGFusion/dgfusion/dgfusion.py
++++ b/DGFusion/dgfusion/dgfusion.py
+@@ -34,6 +34,7 @@ from cafuser.modeling.qc_to_text_projector.mlp import build_qc_to_text_projector
+ from dgfusion.modeling.modality_fusion.depth_token_guided_pca import DepthTokenGuidedPCA
+ 
+ from .modeling.criterion import SetCriterion
++from .modeling.sensor_activity import SensorActivityHeads
+ from .modeling.depth_head.semantic_fpn import build_depth_head
+ from .modeling.depth_feature_fusion.concat import build_depth_feature_fusion
+ 
+@@ -66,6 +67,7 @@ class DGFusion(OneFormer):
+             depth_as_main_modality: False,
+             depth_on: bool,
+             depth_adapter: None,
++            sensor_aux=None,
+             **kwargs,
+     ):
+         super().__init__(**kwargs)
+@@ -95,6 +97,11 @@ class DGFusion(OneFormer):
+ 
+ 
+         self.fuison_module_names = ['pca', 'querry_guided_addition']
++        self.sensor_activity = None
++        if sensor_aux is not None:
++            # Keep the baseline's RNG sequence for data loading and training.
++            with torch.random.fork_rng(devices=[]):
++                self.sensor_activity = SensorActivityHeads(self.backbone.output_shape(), sensor_aux)
+ 
+     @classmethod
+     def from_config(cls, cfg):
+@@ -270,6 +277,7 @@ class DGFusion(OneFormer):
+             "condition_classifier_module": condition_classifier_module,
+             "qc_to_text_projector": qc_to_text_projector,
+             "depth_head_enabled": cfg.MODEL.DEPTH_HEAD.ENABLED,
++            "sensor_aux": cfg.MODEL.SENSOR_AUX if cfg.MODEL.SENSOR_AUX.ENABLED and cfg.MODEL.IS_TRAIN else None,
+             "depth_head": depth_head,
+             "depth_features": cfg.MODEL.DEPTH_HEAD.FEATURE_MODATLITY,
+             "depth_adapter": depth_adapter,
+@@ -417,6 +425,9 @@ class DGFusion(OneFormer):
+                         features[level]["DEPTH"] = depth_head_features[level]
+ 
+         q_condition = None
++        sensor_losses = {}
++        if self.training and self.sensor_activity is not None:
++            sensor_losses = self.sensor_activity(features, batched_inputs)
+         q_condition_contrastive_logits = {}
+         if self.condition_classifier_module:
+             q_condition = self.condition_classifier_module(features)
+@@ -440,9 +451,11 @@ class DGFusion(OneFormer):
+         outputs = {**outputs, **sem_seg_outputs}
+ 
+         if self.training:
+-            return self._training_losses(
++            losses = self._training_losses(
+                 batched_inputs, images, outputs, q_condition_contrastive_logits,
+             )
++            losses.update(sensor_losses)
++            return losses
+         else:
+             mask_cls_results = outputs["pred_logits"]
+             mask_pred_results = outputs["pred_masks"]
+diff --git a/plateau_training.py b/plateau_training.py
+index 4fca49e..290535b 100644
+--- a/plateau_training.py
++++ b/plateau_training.py
+@@ -77,6 +77,8 @@ class MusesTraining:
+ 
+     def __init__(self, cfg):
+         super().__init__(cfg)
++        model = getattr(self.model, "module", self.model)
++        self.sensor_loss_names = getattr(getattr(model, "sensor_activity", None), "loss_names", ())
+         self.checkpointer = ReplicaCheckpointer(
+             self.model, self.cfg.OUTPUT_DIR,
+             trainer=weakref.proxy(self), optimizer=self.optimizer,
+@@ -111,7 +113,7 @@ class MusesTraining:
+         )
+         model = self.model.module
+         device = torch.cuda.current_device()
+-        totals = torch.zeros(2, device=model.device, dtype=torch.float64)
++        totals = torch.zeros(2 + len(self.sensor_loss_names), device=model.device, dtype=torch.float64)
+         with validation_loss_mode(model), torch.random.fork_rng(devices=[device]):
+             torch.random.default_generator.manual_seed(cfg.SEED)
+             torch.cuda.manual_seed(cfg.SEED)
+@@ -120,10 +122,13 @@ class MusesTraining:
+                 if step * sampler.num_replicas + sampler.rank < len(records):
+                     totals[0] += sum(losses.values())
+                     totals[1] += len(batch)
++                    for i, name in enumerate(self.sensor_loss_names, start=2):
++                        totals[i] += losses[name]
+         torch.distributed.all_reduce(totals)
+-        total, count = totals.tolist()
++        total, count, *sensor_sums = totals.tolist()
+         if count != len(records) or not math.isfinite(total):
+             raise RuntimeError(f"Invalid validation loss sum {total} across {count} of {len(records)} scenes")
++        self.validation_sensor_losses = {name: value / count for name, value in zip(self.sensor_loss_names, sensor_sums)}
+         return total / count
+ 
+ 
+diff --git a/train_swin_four_100k.py b/train_swin_four_100k.py
+index b0af9a7..14be5c4 100644
+--- a/train_swin_four_100k.py
++++ b/train_swin_four_100k.py
+@@ -54,6 +54,7 @@ class LossAndCheckpoint(hooks.HookBase):
+         self.best_pq = None
+         self.best_iteration = None
+         self.train_sum = 0.0
++        self.sensor_sums = {}
+ 
+     def state_dict(self):
+         return {"records": self.records, "best_pq": self.best_pq, "best_iteration": self.best_iteration}
+@@ -89,8 +90,11 @@ class LossAndCheckpoint(hooks.HookBase):
+         completed = trainer.iter + 1
+         main = comm.is_main_process()
+         if main:
+-            loss, _ = trainer.storage.latest()["total_loss"]
++            latest = trainer.storage.latest()
++            loss, _ = latest["total_loss"]
+             self.train_sum += float(loss)
++            for name in getattr(trainer, "sensor_loss_names", ()):
++                self.sensor_sums[name] = self.sensor_sums.get(name, 0.0) + float(latest[name][0])
+         if completed % LOSS_INTERVAL:
+             return
+ 
+@@ -107,6 +111,10 @@ class LossAndCheckpoint(hooks.HookBase):
+             "lr": max(group["lr"] for group in trainer.optimizer.param_groups),
+         }
+         self.train_sum = 0.0
++        for name, total in self.sensor_sums.items():
++            record[name] = total / LOSS_INTERVAL
++            record[f"validation_{name}"] = trainer.validation_sensor_losses[name]
++        self.sensor_sums.clear()
+         improved = False
+         if results is not None:
+             record.update({key: float(value) for key, value in flatten_results_dict(results).items()})

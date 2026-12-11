@@ -1,0 +1,10 @@
+#!/bin/bash -l
+#$ -N joint_deliver_data
+#$ -j y
+#$ -pe omp 2
+#$ -l h_rt=04:00:00,mem_per_core=4G
+set -eo pipefail
+ulimit -c 0
+source "${JOINT_WORK:?}/activate.sh"
+python -u "$JOINT_WORK/prepare_imagenet.py"
+python -u "$JOINT_WORK/prepare_deliver.py" "$@"

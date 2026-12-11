@@ -1,0 +1,41 @@
+#!/bin/bash -l
+#$ -N ec500_sam3_four_100k
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,h_rt=36:00:00,gpu_memory=48G,gpu_c=8.6,gpu_type=A40
+
+set -eo pipefail
+
+work_dir=${1:?Specify the SCC run directory}
+shift
+backbone_args=()
+if [[ "${1:-}" == "--freeze-backbone" ]]; then
+    backbone_args+=(--freeze-backbone)
+    shift
+fi
+team=${MUSES_TEAM_ROOT:?Set MUSES_TEAM_ROOT}
+weights="$team/checkpoints/sam3.pt"
+output="$work_dir/run"
+
+test -s "$weights" || { printf 'Missing SAM 3 checkpoint %s\n' "$weights" >&2; exit 2; }
+exec 9>"$work_dir/.training.lock"
+flock -n 9 || { printf 'This run already has an active job\n' >&2; exit 2; }
+
+source "$team/cafuser/activate_cafuser.sh"
+cd "$work_dir/CAFuser"
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH="$work_dir/python-packages:$PWD/OneFormer:$PWD/detectron2${PYTHONPATH:+:$PYTHONPATH}"
+export WANDB_MODE=disabled
+export WANDB_DISABLE_GIT=true
+export WANDB_PROGRAM_RELPATH=train_sam3_four_100k.py
+
+runner=(python -X faulthandler -u "$work_dir/train_sam3_four_100k.py"
+    --weights "$weights" --splits "$team/splits/muses" "${backbone_args[@]}")
+if [[ $# -eq 0 ]]; then
+    if [[ -e "$output/model_last.pth" || -e "$output/model_best.pth" ]]; then
+        printf 'Use --resume with the existing training results\n' >&2
+        exit 2
+    fi
+    "${runner[@]}" --preflight --output "$work_dir/preflight-${JOB_ID:-$$}"
+fi
+"${runner[@]}" --output "$output" "$@"

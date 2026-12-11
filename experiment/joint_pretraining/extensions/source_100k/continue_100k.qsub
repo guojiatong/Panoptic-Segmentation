@@ -1,0 +1,28 @@
+#!/bin/bash -l
+#$ -N joint_source_100k
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,gpu_type=L40S,gpu_memory=48G,h_rt=08:00:00
+#$ -l mem_per_core=8G
+set -eo pipefail
+ulimit -c 0
+source "${JOINT_WORK:?}/extensions/source_100k/activate.sh"
+export TMPDIR="${JOINT_WORK:?}/tmp/jc${JOB_ID}"
+mkdir -p "$TMPDIR"
+exec 9>"$CONTINUATION_WORK/.continuation.lock"
+flock -n 9 || exit 2
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --resume ) ]]; then
+    echo 'Only the optional --resume argument is supported.' >&2
+    exit 2
+fi
+if [[ $# -eq 1 ]]; then
+    python -X faulthandler -u "$CONTINUATION_WORK/continue_pretrain.py" \
+        --mode train --output "$CONTINUATION_WORK/runs/joint_source_100k" --resume
+else
+    python -X faulthandler -u "$CONTINUATION_WORK/continue_pretrain.py" \
+        --mode smoke --output "$CONTINUATION_WORK/runs/smoke_${JOB_ID}"
+    python -X faulthandler -u "$CONTINUATION_WORK/continue_pretrain.py" \
+        --mode smoke --output "$CONTINUATION_WORK/runs/smoke_${JOB_ID}" --resume
+    python -X faulthandler -u "$CONTINUATION_WORK/continue_pretrain.py" \
+        --mode train --output "$CONTINUATION_WORK/runs/joint_source_100k"
+fi

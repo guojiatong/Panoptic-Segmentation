@@ -1,0 +1,759 @@
+{
+  "model": "radar-event",
+  "iteration": 70000,
+  "split": "official MUSES test",
+  "annotations": [
+    {
+      "image_id": "REC0021_frame_242630",
+      "file_name": "REC0021_frame_242630_panoptic.png",
+      "height": 1080,
+      "width": 1920,
+      "segments_info": [
+        {
+          "id": 1,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 6473
+        },
+        {
+          "id": 2,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 21346
+        },
+        {
+          "id": 3,
+          "category_id": 20,
+          "train_id": 7,
+          "name": "traffic sign",
+          "isthing": false,
+          "area": 1460
+        },
+        {
+          "id": 4,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 470
+        },
+        {
+          "id": 5,
+          "category_id": 13,
+          "train_id": 4,
+          "name": "fence",
+          "isthing": false,
+          "area": 4091
+        },
+        {
+          "id": 6,
+          "category_id": 8,
+          "train_id": 1,
+          "name": "sidewalk",
+          "isthing": false,
+          "area": 29668
+        },
+        {
+          "id": 7,
+          "category_id": 23,
+          "train_id": 10,
+          "name": "sky",
+          "isthing": false,
+          "area": 146838
+        },
+        {
+          "id": 8,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 295
+        },
+        {
+          "id": 9,
+          "category_id": 17,
+          "train_id": 5,
+          "name": "pole",
+          "isthing": false,
+          "area": 11207
+        },
+        {
+          "id": 10,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 41153
+        },
+        {
+          "id": 11,
+          "category_id": 19,
+          "train_id": 6,
+          "name": "traffic light",
+          "isthing": false,
+          "area": 1244
+        },
+        {
+          "id": 12,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 275
+        },
+        {
+          "id": 13,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 564
+        },
+        {
+          "id": 14,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 415
+        },
+        {
+          "id": 15,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 8183
+        },
+        {
+          "id": 16,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 851
+        },
+        {
+          "id": 17,
+          "category_id": 33,
+          "train_id": 18,
+          "name": "bicycle",
+          "isthing": true,
+          "area": 850
+        },
+        {
+          "id": 18,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 3708
+        },
+        {
+          "id": 19,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 4333
+        },
+        {
+          "id": 20,
+          "category_id": 7,
+          "train_id": 0,
+          "name": "road",
+          "isthing": false,
+          "area": 607145
+        },
+        {
+          "id": 21,
+          "category_id": 11,
+          "train_id": 2,
+          "name": "building",
+          "isthing": false,
+          "area": 17244
+        },
+        {
+          "id": 22,
+          "category_id": 21,
+          "train_id": 8,
+          "name": "vegetation",
+          "isthing": false,
+          "area": 599344
+        },
+        {
+          "id": 23,
+          "category_id": 31,
+          "train_id": 16,
+          "name": "train",
+          "isthing": true,
+          "area": 43697
+        },
+        {
+          "id": 24,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 539
+        },
+        {
+          "id": 25,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 284
+        },
+        {
+          "id": 26,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 1610
+        }
+      ]
+    },
+    {
+      "image_id": "REC0092_frame_284517",
+      "file_name": "REC0092_frame_284517_panoptic.png",
+      "height": 1080,
+      "width": 1920,
+      "segments_info": [
+        {
+          "id": 1,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 814
+        },
+        {
+          "id": 2,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 1623
+        },
+        {
+          "id": 3,
+          "category_id": 20,
+          "train_id": 7,
+          "name": "traffic sign",
+          "isthing": false,
+          "area": 33139
+        },
+        {
+          "id": 4,
+          "category_id": 13,
+          "train_id": 4,
+          "name": "fence",
+          "isthing": false,
+          "area": 87148
+        },
+        {
+          "id": 5,
+          "category_id": 8,
+          "train_id": 1,
+          "name": "sidewalk",
+          "isthing": false,
+          "area": 214704
+        },
+        {
+          "id": 6,
+          "category_id": 33,
+          "train_id": 18,
+          "name": "bicycle",
+          "isthing": true,
+          "area": 5227
+        },
+        {
+          "id": 7,
+          "category_id": 23,
+          "train_id": 10,
+          "name": "sky",
+          "isthing": false,
+          "area": 550872
+        },
+        {
+          "id": 8,
+          "category_id": 17,
+          "train_id": 5,
+          "name": "pole",
+          "isthing": false,
+          "area": 16528
+        },
+        {
+          "id": 9,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 2164
+        },
+        {
+          "id": 10,
+          "category_id": 19,
+          "train_id": 6,
+          "name": "traffic light",
+          "isthing": false,
+          "area": 1690
+        },
+        {
+          "id": 11,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 561
+        },
+        {
+          "id": 12,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 202
+        },
+        {
+          "id": 13,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 221
+        },
+        {
+          "id": 14,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 243
+        },
+        {
+          "id": 15,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 202
+        },
+        {
+          "id": 16,
+          "category_id": 7,
+          "train_id": 0,
+          "name": "road",
+          "isthing": false,
+          "area": 528675
+        },
+        {
+          "id": 17,
+          "category_id": 11,
+          "train_id": 2,
+          "name": "building",
+          "isthing": false,
+          "area": 315264
+        },
+        {
+          "id": 18,
+          "category_id": 21,
+          "train_id": 8,
+          "name": "vegetation",
+          "isthing": false,
+          "area": 115180
+        },
+        {
+          "id": 19,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 126
+        },
+        {
+          "id": 20,
+          "category_id": 27,
+          "train_id": 14,
+          "name": "truck",
+          "isthing": true,
+          "area": 1480
+        },
+        {
+          "id": 21,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 61
+        }
+      ]
+    },
+    {
+      "image_id": "REC0176_frame_671147",
+      "file_name": "REC0176_frame_671147_panoptic.png",
+      "height": 1080,
+      "width": 1920,
+      "segments_info": [
+        {
+          "id": 1,
+          "category_id": 20,
+          "train_id": 7,
+          "name": "traffic sign",
+          "isthing": false,
+          "area": 175
+        },
+        {
+          "id": 2,
+          "category_id": 13,
+          "train_id": 4,
+          "name": "fence",
+          "isthing": false,
+          "area": 40450
+        },
+        {
+          "id": 3,
+          "category_id": 8,
+          "train_id": 1,
+          "name": "sidewalk",
+          "isthing": false,
+          "area": 102843
+        },
+        {
+          "id": 4,
+          "category_id": 12,
+          "train_id": 3,
+          "name": "wall",
+          "isthing": false,
+          "area": 92142
+        },
+        {
+          "id": 5,
+          "category_id": 23,
+          "train_id": 10,
+          "name": "sky",
+          "isthing": false,
+          "area": 424793
+        },
+        {
+          "id": 6,
+          "category_id": 17,
+          "train_id": 5,
+          "name": "pole",
+          "isthing": false,
+          "area": 3612
+        },
+        {
+          "id": 7,
+          "category_id": 22,
+          "train_id": 9,
+          "name": "terrain",
+          "isthing": false,
+          "area": 317737
+        },
+        {
+          "id": 8,
+          "category_id": 7,
+          "train_id": 0,
+          "name": "road",
+          "isthing": false,
+          "area": 474432
+        },
+        {
+          "id": 9,
+          "category_id": 11,
+          "train_id": 2,
+          "name": "building",
+          "isthing": false,
+          "area": 18311
+        },
+        {
+          "id": 10,
+          "category_id": 21,
+          "train_id": 8,
+          "name": "vegetation",
+          "isthing": false,
+          "area": 127025
+        },
+        {
+          "id": 11,
+          "category_id": 27,
+          "train_id": 14,
+          "name": "truck",
+          "isthing": true,
+          "area": 24380
+        }
+      ]
+    },
+    {
+      "image_id": "REC0176_frame_671472",
+      "file_name": "REC0176_frame_671472_panoptic.png",
+      "height": 1080,
+      "width": 1920,
+      "segments_info": [
+        {
+          "id": 1,
+          "category_id": 20,
+          "train_id": 7,
+          "name": "traffic sign",
+          "isthing": false,
+          "area": 39800
+        },
+        {
+          "id": 2,
+          "category_id": 8,
+          "train_id": 1,
+          "name": "sidewalk",
+          "isthing": false,
+          "area": 134804
+        },
+        {
+          "id": 3,
+          "category_id": 12,
+          "train_id": 3,
+          "name": "wall",
+          "isthing": false,
+          "area": 13969
+        },
+        {
+          "id": 4,
+          "category_id": 23,
+          "train_id": 10,
+          "name": "sky",
+          "isthing": false,
+          "area": 203717
+        },
+        {
+          "id": 5,
+          "category_id": 17,
+          "train_id": 5,
+          "name": "pole",
+          "isthing": false,
+          "area": 3434
+        },
+        {
+          "id": 6,
+          "category_id": 22,
+          "train_id": 9,
+          "name": "terrain",
+          "isthing": false,
+          "area": 181811
+        },
+        {
+          "id": 7,
+          "category_id": 7,
+          "train_id": 0,
+          "name": "road",
+          "isthing": false,
+          "area": 467620
+        },
+        {
+          "id": 8,
+          "category_id": 11,
+          "train_id": 2,
+          "name": "building",
+          "isthing": false,
+          "area": 161440
+        },
+        {
+          "id": 9,
+          "category_id": 21,
+          "train_id": 8,
+          "name": "vegetation",
+          "isthing": false,
+          "area": 682535
+        }
+      ]
+    },
+    {
+      "image_id": "REC0200_frame_412027",
+      "file_name": "REC0200_frame_412027_panoptic.png",
+      "height": 1080,
+      "width": 1920,
+      "segments_info": [
+        {
+          "id": 1,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 719
+        },
+        {
+          "id": 2,
+          "category_id": 32,
+          "train_id": 17,
+          "name": "motorcycle",
+          "isthing": true,
+          "area": 6265
+        },
+        {
+          "id": 3,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 5469
+        },
+        {
+          "id": 4,
+          "category_id": 20,
+          "train_id": 7,
+          "name": "traffic sign",
+          "isthing": false,
+          "area": 6441
+        },
+        {
+          "id": 5,
+          "category_id": 8,
+          "train_id": 1,
+          "name": "sidewalk",
+          "isthing": false,
+          "area": 33076
+        },
+        {
+          "id": 6,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 808
+        },
+        {
+          "id": 7,
+          "category_id": 23,
+          "train_id": 10,
+          "name": "sky",
+          "isthing": false,
+          "area": 72023
+        },
+        {
+          "id": 8,
+          "category_id": 17,
+          "train_id": 5,
+          "name": "pole",
+          "isthing": false,
+          "area": 17028
+        },
+        {
+          "id": 9,
+          "category_id": 31,
+          "train_id": 16,
+          "name": "train",
+          "isthing": true,
+          "area": 3048
+        },
+        {
+          "id": 10,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 7556
+        },
+        {
+          "id": 11,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 782
+        },
+        {
+          "id": 12,
+          "category_id": 19,
+          "train_id": 6,
+          "name": "traffic light",
+          "isthing": false,
+          "area": 3254
+        },
+        {
+          "id": 13,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 1381
+        },
+        {
+          "id": 14,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 319
+        },
+        {
+          "id": 15,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 489
+        },
+        {
+          "id": 16,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 2027
+        },
+        {
+          "id": 17,
+          "category_id": 7,
+          "train_id": 0,
+          "name": "road",
+          "isthing": false,
+          "area": 758356
+        },
+        {
+          "id": 18,
+          "category_id": 24,
+          "train_id": 11,
+          "name": "person",
+          "isthing": true,
+          "area": 1192
+        },
+        {
+          "id": 19,
+          "category_id": 11,
+          "train_id": 2,
+          "name": "building",
+          "isthing": false,
+          "area": 525814
+        },
+        {
+          "id": 20,
+          "category_id": 21,
+          "train_id": 8,
+          "name": "vegetation",
+          "isthing": false,
+          "area": 285933
+        },
+        {
+          "id": 21,
+          "category_id": 25,
+          "train_id": 12,
+          "name": "rider",
+          "isthing": true,
+          "area": 8421
+        },
+        {
+          "id": 22,
+          "category_id": 26,
+          "train_id": 13,
+          "name": "car",
+          "isthing": true,
+          "area": 415
+        }
+      ]
+    }
+  ]
+}

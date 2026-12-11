@@ -1,0 +1,100 @@
+diff --git a/dgfusion/dgfusion.py b/dgfusion/dgfusion.py
+index 159897f..faf0f77 100644
+--- a/dgfusion/dgfusion.py
++++ b/dgfusion/dgfusion.py
+@@ -225,7 +225,7 @@ class DGFusion(OneFormer):
+         else:
+             depth_head = None
+ 
+-        if deep_supervision and depth_on:
++        if deep_supervision:
+             dec_layers = cfg.MODEL.ONE_FORMER.DEC_LAYERS
+             aux_weight_dict = {}
+             for i in range(dec_layers - 1):
+@@ -332,6 +332,36 @@ class DGFusion(OneFormer):
+             split_features[level] = {self.modalities[idx]: feature[:, idx, ...] for idx in range(self.number_modalities)}
+         return split_features
+ 
++    def _training_losses(self, batched_inputs, images, outputs, condition_logits):
++        texts = torch.cat([
++            self.text_tokenizer(sample["text"]).to(self.device).unsqueeze(0)
++            for sample in batched_inputs
++        ])
++        outputs.update(self.encode_text(texts))
++        if self.condition_text_encoder_module is not None:
++            outputs.update(condition_logits)
++            outputs.update(self.condition_text_encoder_module(batched_inputs))
++
++        instances = [sample["instances"].to(self.device) for sample in batched_inputs]
++        targets = self.prepare_targets(instances, images)
++        if self.depth_head_enabled:
++            height, width = images.tensor.shape[-2:]
++            for sample, target in zip(batched_inputs, targets):
++                image_height, image_width = sample["image"].shape[-2:]
++                padding = (0, width - image_width, 0, height - image_height)
++                target["gt_depth"] = F.pad(sample["gt_depth"].to(self.device), padding)
++                target["image"] = F.pad(
++                    sample["image"].to(device=self.device, dtype=torch.float32),
++                    padding, value=-1.0,
++                )
++                target["sem_seg"] = F.pad(
++                    sample["sem_seg"].to(self.device), padding, value=255,
++                )
++
++        losses = self.criterion(outputs, targets)
++        weights = self.criterion.weight_dict
++        return {name: loss * weights[name] for name, loss in losses.items() if name in weights}
++
+ 
+     def forward(self, batched_inputs):
+         if self.is_analysis:
+@@ -387,6 +417,7 @@ class DGFusion(OneFormer):
+                         features[level]["DEPTH"] = depth_head_features[level]
+ 
+         q_condition = None
++        q_condition_contrastive_logits = {}
+         if self.condition_classifier_module:
+             q_condition = self.condition_classifier_module(features)
+             if self.training:
+@@ -399,7 +430,7 @@ class DGFusion(OneFormer):
+ 
+         outputs = {}
+ 
+-        if self.depth_head_enabled and self.depth_on:
++        if self.depth_head_enabled and (self.training or self.depth_on):
+             if self.depth_features == "fused":
+                 depth_head_features = features.copy()
+             depth_prediction = self.depth_head(depth_head_features)
+@@ -409,8 +440,8 @@ class DGFusion(OneFormer):
+         outputs = {**outputs, **sem_seg_outputs}
+ 
+         if self.training:
+-            raise Exception(
+-                "Training code for DGFusion is not provided. Please use the inference or evaluation mode."
++            return self._training_losses(
++                batched_inputs, images, outputs, q_condition_contrastive_logits,
+             )
+         else:
+             mask_cls_results = outputs["pred_logits"]
+@@ -543,4 +574,4 @@ class DGFusion(OneFormer):
+                         }
+                     )
+ 
+-            return panoptic_seg, class_confidence, instance_confidence, segments_info
+\ No newline at end of file
++            return panoptic_seg, class_confidence, instance_confidence, segments_info
+diff --git a/dgfusion/modeling/criterion.py b/dgfusion/modeling/criterion.py
+index bd2f828..34dd11d 100644
+--- a/dgfusion/modeling/criterion.py
++++ b/dgfusion/modeling/criterion.py
+@@ -17,8 +17,9 @@ from detectron2.projects.point_rend.point_features import (
+     get_uncertain_point_coords_with_randomness,
+     point_sample,
+ )
+-from detectron2.layers.wrappers import move_device_like, shapes_to_tensor
++from detectron2.layers.wrappers import shapes_to_tensor
+ 
++from oneformer.modeling.criterion import calculate_uncertainty, dice_loss_jit, dist_collect, sigmoid_ce_loss_jit
+ from oneformer.utils.misc import is_dist_avail_and_initialized, nested_tensor_from_tensor_list
+ from oneformer.utils import box_ops
+ import torch.distributed as dist

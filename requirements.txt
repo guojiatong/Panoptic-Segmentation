@@ -1,0 +1,2 @@
+# Base environment. Install matching PyTorch, CUDA and compiled detection operators first.
+-r https://raw.githubusercontent.com/timbroed/CAFuser/c8de6af47e05fab751e29ab519e61b3de2817904/requirements.txt

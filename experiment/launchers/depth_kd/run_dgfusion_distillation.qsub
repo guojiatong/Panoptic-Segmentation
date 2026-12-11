@@ -1,0 +1,61 @@
+#!/bin/bash -l
+#$ -N ec500_dgfusion_distill
+#$ -j y
+#$ -q ece,ece-long
+#$ -pe omp 8
+#$ -l gpus=2,h_rt=24:00:00,gpu_memory=48G,gpu_c=8.9,gpu_type=L40S
+
+set -eo pipefail
+
+root=${1:?Specify the SCC distillation run directory}
+shift
+team=${MUSES_TEAM_ROOT:?Set MUSES_TEAM_ROOT}
+student_weights=${SWIN_WEIGHTS:?Set SWIN_WEIGHTS}
+teacher_packages=${SAM3_PACKAGES:?Set SAM3_PACKAGES}
+
+test -s "$student_weights"
+test -s "$root/teacher/model_60k.pth"
+test -s "$team/checkpoints/sam3.pt"
+test -d "$teacher_packages/sam3"
+exec 9>"$root/.training.lock"
+flock -n 9 || { printf 'This run already has an active job\n' >&2; exit 2; }
+
+source "$team/cafuser/activate_cafuser.sh"
+export PYTHONDONTWRITEBYTECODE=1 WANDB_MODE=disabled WANDB_DISABLE_GIT=true
+export WANDB_PROGRAM_RELPATH=train_dgfusion_100k.py
+export DGFUSION_DISTILL_CACHE="$root/teacher_cache"
+mkdir -p "$DGFUSION_DISTILL_CACHE"
+
+cache_teacher() {
+    CAFUSER_BACKBONE_WEIGHTS="$team/checkpoints/sam3.pt" \
+        OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+        PYTHONPATH="$PWD:$teacher_packages:$PWD/OneFormer:$PWD/detectron2${PYTHONPATH:+:$PYTHONPATH}" \
+        python -X faulthandler -u "$root/cache_dgfusion_teacher.py" --shard "$1"
+}
+
+cache_report="$DGFUSION_DISTILL_CACHE/complete.txt"
+if [[ ! -s "$cache_report" ]]; then
+    cache_teacher 0 > "$root/logs/teacher-cache-${JOB_ID:-manual}-0.log" 2>&1 &
+    first=$!
+    cache_teacher 1 > "$root/logs/teacher-cache-${JOB_ID:-manual}-1.log" 2>&1 &
+    second=$!
+    status=0
+    wait "$first" || status=$?
+    wait "$second" || status=$?
+    if (( status != 0 )); then
+        tail -n 20 "$root/logs"/teacher-cache-"${JOB_ID:-manual}"-{0,1}.log
+        exit "$status"
+    fi
+    python -B "$root/cache_dgfusion_teacher.py" --verify | tee "$cache_report.tmp"
+    mv "$cache_report.tmp" "$cache_report"
+else
+    python -B "$root/cache_dgfusion_teacher.py" --verify
+fi
+
+runner=(python -X faulthandler -u "$root/train_dgfusion_100k.py"
+    --weights "$student_weights" --splits "$team/splits/muses")
+if [[ $# -eq 0 ]]; then
+    test ! -e "$root/run/model_last.pth"
+    "${runner[@]}" --preflight --output "$root/preflight-${JOB_ID:-$$}"
+fi
+"${runner[@]}" --output "$root/run" "$@"

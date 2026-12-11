@@ -1,0 +1,45 @@
+#!/bin/bash -l
+#$ -N ec500_dgfusion_sam3_lr60k
+#$ -q ece-long
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,h_rt=36:00:00,gpu_memory=48G,gpu_c=8.9,gpu_type=L40S
+
+set -eo pipefail
+
+root=${1:?Specify the independent run directory}
+code=${SAM3_TRAIN_DIR:?Set SAM3_TRAIN_DIR}
+team=${MUSES_TEAM_ROOT:?Set MUSES_TEAM_ROOT}
+weights="$team/checkpoints/sam3.pt"
+run="$root/run"
+
+test -s "$weights"
+test -s "$run/model_last.pth"
+test -s "$run/model_best.pth"
+test "$(cat "$run/last_checkpoint")" = model_last.pth
+test -s "$root/source_60k.sha256"
+test -s "$run/metrics.json"
+test -f "$code/python-packages/sam3/model_builder.py"
+test -s "$root/resume_state.json"
+exec 9>"$root/.training.lock"
+flock -n 9 || { printf 'This run already has an active learner\n' >&2; exit 2; }
+
+source "$team/cafuser/activate_cafuser.sh"
+cd "$code/CAFuser"
+export PYTHONDONTWRITEBYTECODE=1 WANDB_MODE=disabled WANDB_DISABLE_GIT=true
+export WANDB_PROGRAM_RELPATH=train_dgfusion_100k.py
+# Use the Detectron2 native operators built for the SCC environment.
+# The staged SAM 3 source uses the same dependency versions as the 60k run.
+sam3_deps=${SAM3_PACKAGES:?Set SAM3_PACKAGES}
+export PYTHONPATH="$code:$code/python-packages:$sam3_deps:$PWD:$PWD/OneFormer:$team/cafuser/CAFuser/detectron2${PYTHONPATH:+:$PYTHONPATH}"
+
+export CUDA_DEVICE_ORDER=PCI_BUS_ID
+export TZ=America/New_York
+
+echo "Running the corrected DGFusion SAM 3 preflight on two allocated GPUs."
+runner=(python -X faulthandler -u "$root/train_verified_sam3_resume.py"
+    --backbone sam3_corrected --num-gpus 2 --weights "$weights"
+    --splits "$team/splits/muses")
+"${runner[@]}" --preflight --output "$root/preflight-$JOB_ID"
+printf 'Training preflight passed; resuming the staged run.\n'
+exec "${runner[@]}" --output "$run" --resume

@@ -1,0 +1,12 @@
+diff --git a/cafuser/modeling/condition_classifier/transformer.py b/cafuser/modeling/condition_classifier/transformer.py
+--- a/cafuser/modeling/condition_classifier/transformer.py
++++ b/cafuser/modeling/condition_classifier/transformer.py
+@@ -96,5 +96,7 @@
+         src = self.with_pos_embed(src, pos_embed)
+ 
+-        x = self.transformer(src, query_embed) 
++        # The condition transformer can produce nonfinite gradients in FP16.
++        with torch.cuda.amp.autocast(enabled=False):
++            x = self.transformer(src.float(), query_embed.float())
+ 
+         # Normalize the output of the transformer

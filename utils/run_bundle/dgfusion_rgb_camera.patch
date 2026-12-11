@@ -1,0 +1,23 @@
+diff --git a/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py b/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
+--- a/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
++++ b/dgfusion/data/dataset_mappers/muses_sdk/muses_loader.py
+@@ -109,5 +109,7 @@ class MUSES_loader:
+         elif modality == "CAMERA" or modality == "REF_IMAGE":
+             modality_image = cv2.imread(modality_file_name, cv2.IMREAD_UNCHANGED)
++            if self.img_format == "RGB":
++                modality_image = cv2.cvtColor(modality_image, cv2.COLOR_BGR2RGB)
+         else:
+             raise ValueError(f"Unknown modality {modality}.")
+         return modality_image.astype(dtype)
+@@ -119,8 +121,10 @@ class MUSES_loader:
+             modality_image = cv2.imread(modality_file_name, cv2.IMREAD_UNCHANGED)
+         else:
+             raise NotImplementedError(f"Image format {self.img_format} not implemented for muses.")
+-        if modality not in ["CAMERA", "REF_IMAGE"]:
++        if modality in ("CAMERA", "REF_IMAGE"):
++            modality_image = cv2.cvtColor(modality_image, cv2.COLOR_BGR2RGB)
++        else:
+             modality_image = modality_image.astype(np.float32)
+         if self.modalities[modality].PROJECTED.SCALE_FACTOR:
+             modality_image /= self.modalities[modality].PROJECTED.SCALE_FACTOR
+         if self.modalities[modality].PROJECTED.SHIFT_FACTOR:

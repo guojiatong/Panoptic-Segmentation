@@ -1,0 +1,138 @@
+--- a/CAFuser/cafuser/cafuser.py
++++ b/CAFuser/cafuser/cafuser.py
+@@ -29,6 +29,9 @@
+ from .modeling.condition_classifier.transformer import build_condition_classifier
+ from .modeling.modality_fusion.prallel_cross_attention import build_modality_fusion
+ from .modeling.qc_to_text_projector.mlp import build_qc_to_text_projector
++# from .modeling.film import MultiModalFiLM
++from cafuser.modeling.film_spatial import MultiModalFiLM
++from cafuser.modeling.ppm import PyramidPooling
+ 
+ @META_ARCH_REGISTRY.register()
+ class CAFuser(OneFormer):
+@@ -53,6 +56,9 @@
+             condition_classifier_module: nn.Module,     
+             qc_to_text_projector: nn.Module,
+             is_analysis: bool,
++            film_module=None,
++            ppm_module=None,
++            ppm_level=None, 
+             **kwargs,
+     ):
+         super().__init__(**kwargs)
+@@ -69,6 +75,11 @@
+         self.condition_classifier_module = condition_classifier_module
+         self.qc_to_text_projector = qc_to_text_projector
+         self.is_analysis = is_analysis
++        # FiLM 
++        self.film = film_module
++        # PPM
++        self.ppm = ppm_module
++        self.ppm_level = ppm_level
+ 
+         self.fuison_module_names = ['pca', 'querry_guided_addition']
+ 
+@@ -206,6 +217,55 @@
+         )
+ 
+         is_analysis = cfg.MODEL.IS_ANALYSIS
++
++        film_module = None
++        if cfg.MODEL.FILM.ENABLED:
++
++            if condition_classifier_module is None:
++                raise ValueError("FiLM requires condition classifier.")
++
++            levels = list(cfg.MODEL.FILM.LEVELS)
++
++            if not set(levels).issubset(cfg.MODEL.FUSION.LEVELS):
++                raise ValueError("Invalid FiLM feature levels.")
++
++            # Preserve existing model initialization RNG
++            with torch.random.fork_rng(devices=[]):
++
++                film_module = MultiModalFiLM(
++                    input_shapes=backbone.output_shape(),
++                    levels=levels,
++                    modalities=modalities,
++                    main_modality=main_modality,
++                    cond_dim=(
++                        condition_classifier_module
++                        .output_shape().channels
++                    ),
++                )
++
++            n = sum(
++                p.numel()
++                for p in film_module.parameters()
++            )
++
++            print(f"[FiLM] Levels: {levels}, parameters: {n:,}")
++
++        ppm_module = None
++        ppm_level = None
++        if cfg.MODEL.PPM.ENABLED:
++            ppm_level = cfg.MODEL.PPM.LEVEL
++            if ppm_level not in sem_seg_input_shape:
++                raise ValueError(f"Invalid PPM level: {ppm_level}")
++
++            # FiLMと同様に、他の部品の初期化の乱数をずらさない
++            with torch.random.fork_rng(devices=[]):
++                ppm_module = PyramidPooling(
++                    channels=sem_seg_input_shape[ppm_level].channels,   # res4 なら 384
++                    bins=tuple(cfg.MODEL.PPM.BINS),
++                )
++
++            n = sum(p.numel() for p in ppm_module.parameters())
++            print(f"[PPM] Level: {ppm_level}, parameters: {n:,}")
+  
+         return {
+             "fusion_type": cfg.MODEL.FUSION.TYPE,
+@@ -247,6 +307,9 @@
+             "task_seq_len": cfg.INPUT.TASK_SEQ_LEN,
+             "max_seq_len": cfg.INPUT.MAX_SEQ_LEN,
+             "is_demo": cfg.MODEL.IS_DEMO,
++            "film_module": film_module,
++            "ppm_module": ppm_module,
++            "ppm_level": ppm_level,
+         }
+ 
+     def fuse_features(self, features, q_condition=None):
+@@ -303,9 +366,17 @@
+                 else:
+                     q_condition_contrastive_logits = q_condition
+                 q_condition_contrastive_logits = {'condition_contrastive_logits': q_condition_contrastive_logits}  
++            # NEW: Multi-scale FiLM
++            if self.film is not None:
++                features = self.film(features, q_condition)
++            # Original fusion  
+             features = self.fuse_features(features, q_condition)   
+         else:
+             features = self.fuse_features(features)
++
++        # NEW: Pyramid Pooling Module
++        if self.ppm is not None:
++            features[self.ppm_level] = self.ppm(features[self.ppm_level])
+ 
+         outputs = self.sem_seg_head(features, tasks)
+ 
+--- a/CAFuser/cafuser/config.py
++++ b/CAFuser/cafuser/config.py
+@@ -28,6 +28,17 @@
+     add_fusion_config(cfg)
+     add_condition_classifier_config(cfg)
+     add_augmentation_config(cfg)
++
++    # Multi-scale FiLM
++    cfg.MODEL.FILM = CN()
++    cfg.MODEL.FILM.ENABLED = False
++    cfg.MODEL.FILM.LEVELS = ["res2", "res3", "res4", "res5"]
++
++    # PPM 
++    cfg.MODEL.PPM = CN()
++    cfg.MODEL.PPM.ENABLED = False
++    cfg.MODEL.PPM.LEVEL = "res5"
++    cfg.MODEL.PPM.BINS = [1, 2, 3, 6]   
+ 
+ def add_multi_modal_config(cfg):    
+     cfg.DATASETS.PIXEL_MEAN = CN()

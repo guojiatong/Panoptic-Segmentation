@@ -1,0 +1,26 @@
+#!/bin/bash -l
+#$ -N joint_muses_s100k
+#$ -j y
+#$ -pe omp 8
+#$ -l gpus=2,gpu_type=L40S,gpu_memory=48G,h_rt=36:00:00
+#$ -l mem_per_core=8G
+set -eo pipefail
+ulimit -c 0
+source "${JOINT_WORK:?}/activate.sh"
+export TZ=America/New_York
+export XDG_CONFIG_HOME="$JOINT_WORK/.config"
+export XDG_DATA_HOME="$JOINT_WORK/.local/share"
+export XDG_STATE_HOME="$JOINT_WORK/.local/state"
+export HF_HOME="$XDG_CACHE_HOME/huggingface"
+export MPLCONFIGDIR="$XDG_CACHE_HOME/matplotlib"
+export PIP_CACHE_DIR="$XDG_CACHE_HOME/pip"
+export CONDA_PKGS_DIRS="$XDG_CACHE_HOME/conda/pkgs"
+export TMPDIR="${JOINT_WORK:?}/tmp/jm100_${JOB_ID}"
+mkdir -p "$TMPDIR"
+exec 9>"$JOINT_WORK/.muses_source100k.lock"
+flock -n 9 || exit 2
+export WANDB_PROGRAM_RELPATH=finetune_muses_source100k.py
+python -X faulthandler -u "$JOINT_WORK/finetune_muses_source100k.py" \
+    --preflight --output "$JOINT_WORK/runs/muses_source100k_preflight_${JOB_ID}"
+python -X faulthandler -u "$JOINT_WORK/finetune_muses_source100k.py" \
+    --output "$JOINT_WORK/runs/muses_source100k_100k"

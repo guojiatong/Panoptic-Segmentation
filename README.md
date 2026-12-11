@@ -2,6 +2,20 @@
 
 Run two CAFuser models on five official MUSES test scenes using RGB, LiDAR, radar, and events. The Swin-T variant adds depth, radar, and event supervision during training. The SAM 3 variant uses a fine-tuned SAM 3 encoder with depth-guided fusion.
 
+## 0. Repository Structure
+
+```text
+predict.py       Run inference on the five MUSES test scenes
+examples/        Scene IDs, checkpoint checksums, and reference predictions
+main_config.py   Launch training from a configuration
+config/          Training configurations
+experiment/      Training scripts and job launchers
+models/          Backbone adapters, auxiliary heads, and upstream patches
+utils/           Dataset split preparation and other utilities
+tests/           Model and training checks
+licenses/        Upstream license notices
+```
+
 ## 1. Install
 
 Tested on Ubuntu 22.04 (x86_64) with one RTX A6000, GCC 11, and CUDA 11.8. Start in an empty directory with Git, curl, Conda, and CUDA 11.8's `nvcc` on your path. Run the blocks in order in the same Bash shell.

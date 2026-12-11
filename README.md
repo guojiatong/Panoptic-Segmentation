@@ -4,13 +4,14 @@ Training code for *Improving CAFuser for Panoptic Segmentation in Adverse Drivin
 
 ## Installation
 
-The training environment used Linux, Python 3.9.21, CUDA 11.8, PyTorch 2.3.1 and Torchvision 0.18.1. Use Git, Conda, a C++ compiler and the CUDA 11.8 toolkit (`nvcc`) on your path. Build the CUDA extensions on a GPU machine.
+The five-scene demo was verified on Ubuntu 22.04 (x86_64) with one NVIDIA RTX A6000, GCC 11, CUDA 11.8, Python 3.9.21 and PyTorch 2.3.1. Start in an empty directory with Git, curl, Conda and the CUDA 11.8 toolkit (`nvcc`) on your path. Run the installation, downloads and inference in the same shell.
 
 ```bash
 git clone https://github.com/guojiatong/Panoptic-Segmentation.git
 cd Panoptic-Segmentation
 conda create -n cafuser python=3.9.21 pip -y
 conda activate cafuser
+export PYTHONNOUSERSITE=1
 python -m pip install torch==2.3.1 torchvision==0.18.1 --index-url https://download.pytorch.org/whl/cu118
 export CUDA_HOME="$(dirname "$(dirname "$(command -v nvcc)")")"
 
@@ -27,15 +28,23 @@ git -C "$DETECTRON2_ROOT" checkout d1e04565d3bec8719335b88be9e9b961bf3ec464
 git clone https://github.com/SHI-Labs/OneFormer.git "$ONEFORMER_ROOT"
 git -C "$ONEFORMER_ROOT" checkout 4962ef6a96ffb76a76771bfa3e8b3587f209752b
 
-python -m pip install -r requirements.txt opencv-python==4.8.1.78
+python -m pip install pip==24.0 setuptools==59.5.0 wheel==0.43.0 ninja==1.11.1.3
+python -m pip install --no-deps \
+  'https://github.com/SHI-Labs/NATTEN/releases/download/v0.17.1/natten-0.17.1%2Btorch230cu118-cp39-cp39-linux_x86_64.whl'
+# The NATTEN release wheel above replaces the old wheel index in CAFuser's requirements.
+mkdir -p work
+sed '/^-f .*shi-labs\.com\/natten/d' "$CAFUSER_ROOT/requirements.txt" > work/cafuser-requirements.txt
+python -m pip install --no-build-isolation -r work/cafuser-requirements.txt \
+  opencv-python==4.8.1.78 Pillow==9.5.0 protobuf==3.20.3 tensorboard==2.14.0 sentry-sdk==2.75.0
 python -m pip install --no-build-isolation -e "$DETECTRON2_ROOT"
-python -m pip install git+https://github.com/timbroed/MUSES.git \
-  git+https://github.com/cocodataset/panopticapi.git git+https://github.com/mcordts/cityscapesScripts.git
+python -m pip install \
+  git+https://github.com/cocodataset/panopticapi.git@7bb4655548f98f3fedc07bf37e9040a992b054b0 \
+  git+https://github.com/mcordts/cityscapesScripts.git@8b9cba917c6e0a2d12edb0152c49d7343b4f0f1d
 (cd "$ONEFORMER_ROOT/oneformer/modeling/pixel_decoder/ops" && sh make.sh)
 python -c 'import torch, detectron2._C, MultiScaleDeformableAttention; print(torch.__version__, torch.cuda.is_available())'
 ```
 
-The last command should print `2.3.1+cu118 True` on a CUDA device. Keep the exported paths in each training or inference shell. The launcher reads the pinned upstream source into a separate work directory for each experiment. [CAFuser installation](https://github.com/timbroed/CAFuser/blob/c8de6af47e05fab751e29ab519e61b3de2817904/INSTALL.md) · [OneFormer](https://github.com/SHI-Labs/OneFormer/tree/4962ef6a96ffb76a76771bfa3e8b3587f209752b)
+The last command should print `2.3.1+cu118 True`. The demo uses CAFuser's bundled MUSES sensor loaders. The optional standalone MUSES SDK requires Pillow 10.3, so install it in a separate environment. This Detectron2 revision uses an API available in Pillow 9.5. [CAFuser installation](https://github.com/timbroed/CAFuser/blob/c8de6af47e05fab751e29ab519e61b3de2817904/INSTALL.md) · [MUSES SDK dependencies](https://github.com/timbroed/MUSES/blob/master/requirements.txt)
 
 For the SAM 3 checkpoint, add the vision encoder and the package versions used by the trained adapter. Run these commands from this repository. The training environment keeps the newer timm separate from the base CAFuser installation.
 
@@ -44,12 +53,13 @@ git clone https://github.com/facebookresearch/sam3.git ../sam3
 git -C ../sam3 checkout 931158ed160467ef343b345a2e7d6a413d61ac45
 git -C ../sam3 apply "$PWD/models/patches/sam3_torch23.patch"
 python -m pip install --no-deps --target "$PWD/work/encoder-packages" \
-  timm==1.0.20 safetensors==0.5.3 huggingface-hub==0.34.6
+  timm==1.0.20 safetensors==0.5.3 huggingface-hub==0.34.6 hf-xet==1.1.9
 export PYTHONPATH="$PWD/work/encoder-packages:$(cd ../sam3 && pwd)${PYTHONPATH:+:$PYTHONPATH}"
 python -c 'from sam3.model_builder import _create_vit_backbone, _create_vit_neck'
+python -m pip check
 ```
 
-The DINOv3 ConvNeXt-Tiny experiments also use the three packages in `work/encoder-packages`. Training requires the corresponding initialization weights. The two released inference checkpoints already contain their trained encoders. [DINOv3 model](https://huggingface.co/timm/convnext_tiny.dinov3_lvd1689m) · [SAM 3](https://github.com/facebookresearch/sam3/tree/931158ed160467ef343b345a2e7d6a413d61ac45)
+The DINOv3 ConvNeXt-Tiny experiments also use the packages in `work/encoder-packages`. Training requires the corresponding initialization weights. The two released inference checkpoints already contain their trained encoders. [DINOv3 model](https://huggingface.co/timm/convnext_tiny.dinov3_lvd1689m) · [SAM 3](https://github.com/facebookresearch/sam3/tree/931158ed160467ef343b345a2e7d6a413d61ac45)
 
 ## Algorithms and learned models
 
@@ -65,7 +75,18 @@ The checkpoints below contain the exact model tensors from the best validation P
 | CAFuser + depth + radar/event | 70,000 | 57.21 | 81.16 | 68.98 | [486 MB, Google Drive](https://drive.google.com/file/d/1eKy-cZiosPiYWRlFRz2m4lSRQtYQk2mf/view?usp=drivesdk) |
 | CAFuser + depth + SAM 3 | 60,000 | 64.81 | 82.64 | 77.44 | [2.19 GB, Google Drive](https://drive.google.com/file/d/1kRSxfkSLlGq7BMuHKPvmynvRGmudvs1U/view?usp=drivesdk) |
 
-Download both files into `weights/` at the repository root. On Linux, verify the downloads with `(cd weights && sha256sum -c ../examples/checkpoints.sha256)`. Each file contains model parameters, the selected iteration, validation scores and the applicable license notices. [SHA-256 checksums](examples/checkpoints.sha256)
+Download both checkpoints from the repository root. The links allow anonymous downloads. The last command should print `OK` for both files. [SHA-256 checksums](examples/checkpoints.sha256)
+
+```bash
+mkdir -p weights
+curl --fail --location --retry 3 \
+  'https://drive.usercontent.google.com/download?id=1eKy-cZiosPiYWRlFRz2m4lSRQtYQk2mf&export=download&confirm=t' \
+  --output weights/cafuser-depth-radar-event-best-70k.pth
+curl --fail --location --retry 3 \
+  'https://drive.usercontent.google.com/download?id=1kRSxfkSLlGq7BMuHKPvmynvRGmudvs1U&export=download&confirm=t' \
+  --output weights/cafuser-depth-sam3-best-60k.pth
+(cd weights && sha256sum -c ../examples/checkpoints.sha256)
+```
 
 ## Five official test examples
 
@@ -73,18 +94,22 @@ We sampled five of the 750 official MUSES test scenes with `random.Random(2026).
 
 ![Predicted panoptic masks for both CAFuser models on five MUSES test scenes](examples/preview.png)
 
-The repository includes the scene IDs, predicted segment-ID PNGs and per-segment labels. Obtain the camera, LiDAR, radar, events, GNSS and calibration files from ETH Zurich. Section 2.3 of the MUSES agreement reserves distribution of the sensor imagery to ETH and permits sharing model predictions. [Five scene IDs](examples/test_scenes.txt) · [Full-resolution predictions](examples/predictions/) · [MUSES download](https://muses.vision.ee.ethz.ch/) · [MUSES license](https://github.com/timbroed/MUSES/blob/master/License.pdf)
+Obtain the five `*_trainvaltest.zip` packages for `frame_camera`, `lidar`, `radar`, `event_camera` and `gnss` from ETH Zurich. Extract them into the same parent directory. Each archive includes `meta.json` and `calib.json`. Set `MUSES_ROOT` to the resulting `muses/` directory. The five scene IDs and the paths in `meta.json` identify the required files under each sensor's `test/` folder. [MUSES packages](https://muses.ethz.ch/MUSES_packages/) · [Official extraction instructions](https://muses.ethz.ch/MUSES_packages/README.md) · [Five scene IDs](examples/test_scenes.txt)
 
-To view the five original camera images beside both published predictions, generate a local contact sheet. This command needs only Pillow and your MUSES files.
+Section 2.3 of the MUSES agreement reserves distribution of sensor imagery to ETH and permits sharing predictions. [MUSES license](https://github.com/timbroed/MUSES/blob/master/License.pdf) · [Full-resolution predictions](examples/predictions/)
 
-```bash
-python examples/compare.py --muses-root /path/to/muses --output outputs/five-scenes.png
-```
-
-Run from the repository root after installation and checkpoint download. Each command reads the same five scenes from your licensed download. One CUDA GPU is sufficient. Use an empty output directory for each run.
+Set your dataset path once. To view the five original camera images beside both published predictions, generate a local contact sheet. This command needs only Pillow and your MUSES files.
 
 ```bash
 export MUSES_ROOT=/path/to/muses
+python examples/compare.py --muses-root "$MUSES_ROOT" --output outputs/five-scenes.png
+```
+
+Run each checkpoint on the same five scenes using an empty output directory for each model. Set the CPU thread counts and cuDNN mode before launching Python to reproduce the reference files. Different numerical settings can change a small number of pixels.
+
+```bash
+export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+export TORCH_CUDNN_V8_API_DISABLED=1
 python predict.py --model radar-event --muses-root "$MUSES_ROOT" \
   --checkpoint weights/cafuser-depth-radar-event-best-70k.pth \
   --work-dir work/demo-radar-event --output outputs/demo-radar-event
@@ -93,7 +118,14 @@ python predict.py --model sam3 --muses-root "$MUSES_ROOT" \
   --work-dir work/demo-sam3 --output outputs/demo-sam3
 ```
 
-Each run writes a `*_panoptic.png` with RGB-encoded segment IDs (`R + 256G + 65536B`), a human-readable `*_preview.png`, and `predictions.json` with class IDs, class names and areas in pixels. ID 0 represents void. [Inference entry point](predict.py)
+At startup, CAFuser also checks for optional training datasets, so a five-scene installation can print warnings about empty DELIVER splits. Each run writes a `*_panoptic.png` with RGB-encoded segment IDs (`R + 256G + 65536B`), a human-readable `*_preview.png`, and `predictions.json` with class IDs, class names and areas in pixels. ID 0 represents void. [Inference entry point](predict.py)
+
+Compare your results with the published files. Both commands returned exit status 0 with no output on the verified RTX A6000 setup. Together they compare ten full-resolution panoptic maps, ten previews and two JSON files byte for byte.
+
+```bash
+diff -qr examples/predictions/radar-event outputs/demo-radar-event
+diff -qr examples/predictions/sam3 outputs/demo-sam3
+```
 
 ## Training data and initialization
 
